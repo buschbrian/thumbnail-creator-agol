@@ -113,8 +113,9 @@ export const TEMPLATES: readonly TemplateDefinition[] = [
     if (narrow) {
       return [
         k.ground(),
-        k.kicker({ x: pad, y: pad, width: w - pad * 2, height: u(18) }, { size: 12, color: theme.accent }),
-        k.title({ x: pad, y: pad + u(22), width: w - pad * 2, height: h * 0.27 }, { size: 40 }),
+        ...k.logo({ x: w - pad - u(110), y: pad - u(10), width: u(110), height: u(32) }, 1, 0.5),
+        k.kicker({ x: pad, y: pad, width: w - pad * 2 - u(120), height: u(18) }, { size: 12, color: theme.accent }),
+        k.title({ x: pad, y: pad + u(26), width: w - pad * 2, height: h * 0.26 }, { size: 40 }),
         k.visual({ x: pad, y: h * 0.45, width: w, height: h * 0.62 }, { frame: "browser", cornerRadius: u(10), shadow: k.softShadow(0.5) }),
       ];
     }
@@ -371,7 +372,7 @@ export const TEMPLATES: readonly TemplateDefinition[] = [
     ];
   }),
 
-  define("blank", "Blank", "Start with an empty canvas", () => []),
+  define("blank", "Blank", "Only your picture, logo and own layers", () => []),
 ];
 
 export function findTemplate(id: string | undefined): TemplateDefinition | undefined {

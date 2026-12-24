@@ -15,6 +15,9 @@ function isTyping(event: Event): boolean {
     );
 }
 
+const CONTROLS =
+  "calcite-slider, calcite-switch, calcite-select, calcite-segmented-control, calcite-color-picker, [role=tab]";
+
 let copied: Layer | null = null;
 
 function onKeyDown(event: KeyboardEvent): void {
@@ -47,6 +50,9 @@ function onKeyDown(event: KeyboardEvent): void {
     return;
   }
 
+  // Sliders, switches and tabs use these keys themselves.
+  if ((event.target as Element | null)?.closest?.(CONTROLS)) return;
+
   if (key === "escape") {
     editor.select(null);
     return;
@@ -61,8 +67,6 @@ function onKeyDown(event: KeyboardEvent): void {
     event.preventDefault();
     editor.moveLayer(layer.id, key === "arrowup" ? 1 : -1);
   } else if (key.startsWith("arrow") && !layer.locked) {
-    // Leave arrow keys alone inside tab lists, sliders and menus.
-    if ((event.target as HTMLElement | null)?.closest("[role], calcite-slider")) return;
     event.preventDefault();
     const step = event.shiftKey ? 10 : 1;
     editor.updateLayer(layer.id, {
@@ -87,7 +91,11 @@ function onPaste(event: ClipboardEvent): void {
 
 function onBeforeUnload(event: BeforeUnloadEvent): void {
   const edited = useEditorStore.temporal.getState().pastStates.length > 0;
-  if (edited && useEditorStore.getState().layers !== useUIStore.getState().savedLayers) {
+  const { doc, backgroundColor, layers } = useEditorStore.getState();
+  const { saved } = useUIStore.getState();
+  const unchanged =
+    saved?.doc === doc && saved.layers === layers && saved.backgroundColor === backgroundColor;
+  if (edited && !unchanged) {
     event.preventDefault();
   }
 }

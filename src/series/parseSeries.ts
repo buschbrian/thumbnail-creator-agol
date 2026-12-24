@@ -1,3 +1,4 @@
+import { TEXT_LIMITS } from "../state/types";
 import { parseAgolInput, type AgolTarget } from "../agol/parseInput";
 
 export const MAX_SERIES = 60;
@@ -23,7 +24,7 @@ export function parseSeries(text: string): SeriesEntry[] {
       if (/^https?:\/\//i.test(line)) return { kind: "unknown", line };
       const [title, subtitle = "", itemType = ""] = line.split("|").map((part) => part.trim());
       return title
-        ? { kind: "manual", line, title: title.slice(0, 80), subtitle, itemType }
+        ? { kind: "manual", line, title: title.slice(0, TEXT_LIMITS.title), subtitle: subtitle.slice(0, TEXT_LIMITS.subtitle), itemType }
         : { kind: "unknown", line };
     });
 }

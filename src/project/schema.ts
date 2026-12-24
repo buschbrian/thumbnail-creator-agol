@@ -1,4 +1,5 @@
 import { ART_IDS } from "../art/artIds";
+import { TEXT_LIMITS } from "../state/types";
 import type { DesignState } from "../state/types";
 import { THEME_TOKENS } from "../theme/themes";
 
@@ -207,9 +208,9 @@ const LAYER_READERS = new Map(
 const readDocument = object({
   width: dimension,
   height: dimension,
-  title: string(80),
-  subtitle: optional(string(400)),
-  kicker: optional(string(120)),
+  title: string(TEXT_LIMITS.title),
+  subtitle: optional(string(TEXT_LIMITS.subtitle)),
+  kicker: optional(string(TEXT_LIMITS.kicker)),
   itemType: optional(string(200)),
   templateId: optional(string(60)),
   theme: optional(

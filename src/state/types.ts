@@ -164,6 +164,9 @@ export type Layer =
   | ShapeLayer
   | IconLayer;
 
+/** Longest title, subtitle and label the app and its project files accept. */
+export const TEXT_LIMITS = { title: 80, subtitle: 400, kicker: 120 } as const;
+
 export interface DocumentSpec {
   width: number;
   height: number;

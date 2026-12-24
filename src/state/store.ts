@@ -21,6 +21,7 @@ import { artColors } from "../templates/kit";
 import { TEMPLATES } from "../templates/templates";
 import { buildTextPreset } from "../templates/textPresets";
 import type { TextPresetKind } from "../templates/textPresets";
+import { TEXT_LIMITS } from "./types";
 import type {
   ArtLayer,
   DesignState,
@@ -29,6 +30,8 @@ import type {
   LayerDraft,
   ShapeKind,
 } from "./types";
+
+type TextField = keyof typeof TEXT_LIMITS;
 
 export type AlignEdge = "left" | "center" | "right" | "top" | "middle" | "bottom";
 
@@ -204,6 +207,13 @@ export const useEditorStore = create<EditorState>()(
           y: Math.round((doc.height - height) / 2),
         };
       };
+      const setText = (field: TextField, value: string): void => {
+        const text = value.slice(0, TEXT_LIMITS[field]);
+        set((state) => ({
+          doc: { ...state.doc, [field]: text },
+          layers: withRoleText(state.layers, field, text),
+        }));
+      };
       const themeNow = (): Theme => get().doc.theme ?? DEFAULT_THEME;
 
       return {
@@ -239,23 +249,11 @@ export const useEditorStore = create<EditorState>()(
             };
           }),
 
-        setTitle: (title) =>
-          set((state) => ({
-            doc: { ...state.doc, title },
-            layers: withRoleText(state.layers, "title", title),
-          })),
+        setTitle: (text) => setText("title", text),
 
-        setSubtitle: (subtitle) =>
-          set((state) => ({
-            doc: { ...state.doc, subtitle },
-            layers: withRoleText(state.layers, "subtitle", subtitle),
-          })),
+        setSubtitle: (text) => setText("subtitle", text),
 
-        setKicker: (kicker) =>
-          set((state) => ({
-            doc: { ...state.doc, kicker },
-            layers: withRoleText(state.layers, "kicker", kicker),
-          })),
+        setKicker: (text) => setText("kicker", text),
 
         setItemType: (itemType) =>
           set((state) => {
@@ -583,20 +581,19 @@ export const useEditorStore = create<EditorState>()(
           set((state) => {
             const target = state.layers.find((l) => l.id === id);
             if (!target) return state;
-            const text = patch.text;
             // Title, subtitle and label layers stay in step with the document.
             const field =
-              typeof text === "string" &&
+              typeof patch.text === "string" &&
               (target.role === "title" || target.role === "subtitle" || target.role === "kicker")
                 ? target.role
                 : null;
-            const flat = typeof text === "string" ? text.replace(/\s*\n\s*/g, " ") : "";
+            const text = field ? String(patch.text).slice(0, TEXT_LIMITS[field]) : "";
             return {
               layers: state.layers.map((l) =>
-                l === target ? ({ ...l, ...patch } as Layer) : l,
+                l === target ? ({ ...l, ...patch, ...(field ? { text } : {}) } as Layer) : l,
               ),
               ...(field
-                ? { doc: { ...state.doc, [field]: field === "title" ? flat.slice(0, 80) : flat } }
+                ? { doc: { ...state.doc, [field]: text.replace(/\s*\n\s*/g, " ").slice(0, TEXT_LIMITS[field]) } }
                 : {}),
             };
           }),

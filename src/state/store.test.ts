@@ -179,4 +179,17 @@ describe("editor store", () => {
     useEditorStore.getState().removeBackgroundImage();
     expect(findVisual(useEditorStore.getState().layers)).toMatchObject({ type: "art", x: box?.x });
   });
+
+  it("limits linked text so the design can always be saved", () => {
+    useEditorStore.setState(createStarterState());
+    const long = "x".repeat(900);
+    for (const role of ["title", "subtitle", "kicker"]) {
+      const layer = useEditorStore.getState().layers.find((l) => l.role === role);
+      if (layer) useEditorStore.getState().updateLayer(layer.id, { text: long });
+    }
+    expect(useEditorStore.getState().doc.title).toHaveLength(80);
+    expect(() => createDesignSnapshot(useEditorStore.getState())).not.toThrow();
+    useEditorStore.getState().setSubtitle(long);
+    expect(() => createDesignSnapshot(useEditorStore.getState())).not.toThrow();
+  });
 });

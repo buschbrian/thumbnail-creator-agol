@@ -83,6 +83,22 @@ test("a layer can be dragged, typed into and undone one step at a time", async (
   await expect(page.getByRole("textbox", { name: "Title", exact: true })).toHaveValue("My thumbnail");
 });
 
+test("dragging a handle resizes the layer without stretching it", async ({ page }) => {
+  await page.locator(".layer-name", { hasText: "My thumbnail" }).click();
+  const read = async (name: string) =>
+    Number(await page.getByRole("textbox", { name, exact: true }).inputValue());
+  const [x, y, width, height] = [await read("X"), await read("Y"), await read("Width"), await read("Height")];
+  const from = await pointOnCanvas(page, x + width, y + height / 2);
+  const to = await pointOnCanvas(page, x + width - 150, y + height / 2);
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(to.x, to.y, { steps: 6 });
+  await page.mouse.up();
+  await expect.poll(() => read("Width")).toBeLessThan(width - 140);
+  expect(await read("Width")).toBeGreaterThan(width - 160);
+  expect(await read("Height")).toBe(height);
+});
+
 test("shuffle changes the design and undo restores it", async ({ page }) => {
   const names = () => page.locator(".gallery-card.is-active").innerText();
   const before = await names();
@@ -166,6 +182,64 @@ test("a map view becomes the picture", async ({ page }) => {
   const downloading = page.waitForEvent("download");
   await page.keyboard.press("ControlOrMeta+s");
   expect((await downloading).suggestedFilename()).toMatch(/\.png$/);
+});
+
+test("keys meant for a control never touch the layer", async ({ page }) => {
+  await page.locator(".layer-name", { hasText: "My thumbnail" }).click();
+  const rows = await layerRows(page).count();
+  await page.locator(".panel-right calcite-slider").first().click();
+  await page.keyboard.press("Backspace");
+  await page.keyboard.press("Delete");
+  expect(await layerRows(page).count()).toBe(rows);
+  await page.locator(".layer-name", { hasText: "My thumbnail" }).focus();
+  await page.keyboard.press("Delete");
+  await expect(layerRows(page)).toHaveCount(rows - 1);
+});
+
+test("the save shortcut works while typing on the canvas", async ({ page }) => {
+  const at = await pointOnCanvas(page, 100, 305);
+  await page.mouse.dblclick(at.x, at.y);
+  await expect(page.locator(".inline-editor")).toBeFocused();
+  const downloading = page.waitForEvent("download");
+  await page.keyboard.press("ControlOrMeta+s");
+  expect((await downloading).suggestedFilename()).toMatch(/\.png$/);
+});
+
+test("cancelling the map while it loads leaves the design alone", async ({ page }) => {
+  let release = (): void => undefined;
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route("https://basemap.nationalmap.gov/**", async (route) => {
+    await held;
+    await route.fulfill({ body: PIXEL, contentType: "image/png", headers: { "Access-Control-Allow-Origin": "*" } });
+  });
+  await page.getByRole("tab", { name: "Picture" }).click();
+  await page.getByRole("button", { name: "Take a picture from the map" }).click();
+  await page.getByRole("button", { name: "Use this view" }).click();
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await expect(page.locator("calcite-dialog")).toHaveCount(0);
+  const loaded = page.waitForResponse("https://basemap.nationalmap.gov/**");
+  release();
+  await loaded;
+  await page.waitForTimeout(800);
+  await expect(button(page, "Undo")).toBeDisabled();
+});
+
+test("a project with a damaged picture is refused", async ({ page }) => {
+  await page.getByLabel("Open a saved project").setInputFiles({
+    name: "bad.thumbnail.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(
+      JSON.stringify({
+        format: "thumbnail-maker-design",
+        version: 2,
+        doc: { width: 600, height: 400, title: "Bad" },
+        backgroundColor: "#000000",
+        layers: [{ id: "a", name: "Logo", type: "logo", x: 0, y: 0, width: 9, height: 9, opacity: 1, visible: true, src: "data:image/png;base64,AAAA" }],
+      }),
+    ),
+  });
+  await expect(page.locator(".alert-stack")).toContainText("damaged");
+  await expect(page.getByRole("textbox", { name: "Title", exact: true })).toHaveValue("My thumbnail");
 });
 
 for (const viewport of [

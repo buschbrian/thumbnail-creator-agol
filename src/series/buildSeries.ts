@@ -1,15 +1,17 @@
-import { fetchAgolInfo, fetchImageAsObjectUrl, type AgolSourceInfo } from "../agol/fetchInfo";
+import { fetchAgolInfo, fetchImageFile, type AgolSourceInfo } from "../agol/fetchInfo";
 import { hashString } from "../art/noise";
 import { csvCell, createZip, uniqueNames } from "../export/zip";
 import { exportDesign, type ExportedImage } from "../export/exportNow";
 import { snapshotMap } from "../map/snapshot";
 import { fitExtent, isCovered, type BasemapId } from "../map/tiles";
 import { NEUTRAL_ADJUST } from "../render/imageFx";
+import { TEXT_LIMITS } from "../state/types";
 import type { DesignState, DocumentSpec, ImageAdjust } from "../state/types";
 import { buildDesign } from "../templates/design";
 import { DEFAULT_ITEM_TYPE, matchItemType } from "../templates/itemTypes";
 import type { TemplateContent } from "../templates/kit";
 import { themeDuotone, type Theme } from "../theme/themes";
+import { importImage } from "../ui/importImage";
 import type { ExportSettings } from "../ui/uiStore";
 import type { SeriesEntry } from "./parseSeries";
 
@@ -53,7 +55,7 @@ async function backdropFor(
   if (backdrop === "art") return {};
   if (backdrop === "thumbnail") {
     if (!info.thumbnailAbsoluteUrl) return { note: "No current thumbnail, so map art was used." };
-    return { src: await fetchImageAsObjectUrl(info.thumbnailAbsoluteUrl) };
+    return { src: (await importImage(await fetchImageFile(info.thumbnailAbsoluteUrl))).src };
   }
   const { extent } = info;
   if (!extent) return { note: "The item has no map extent, so map art was used." };
@@ -94,7 +96,7 @@ export async function buildSeriesItem(
   const doc: DocumentSpec = {
     width: options.width,
     height: options.height,
-    title: entry.kind === "manual" ? entry.title : (info?.title ?? "").slice(0, 80),
+    title: entry.kind === "manual" ? entry.title : (info?.title ?? "").slice(0, TEXT_LIMITS.title),
     subtitle: entry.kind === "manual" ? entry.subtitle : "",
     itemType: type.label,
   };

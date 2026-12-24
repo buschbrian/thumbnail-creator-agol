@@ -53,12 +53,12 @@ describe("templates", () => {
     },
   );
 
-  it("carry the photo, logo and hand-made layers through every layout", () => {
-    let design = buildDesign({ doc, templateId: "side-panel", theme: DEFAULT_THEME, photo, logo });
+  it.each(SIZES)("carry the photo, logo and hand-made layers through every layout at %ix%i", (width, height) => {
+    const start = { ...doc, width, height };
+    let design = buildDesign({ doc: start, templateId: "side-panel", theme: DEFAULT_THEME, photo, logo });
     const own = { ...design.layers[1], id: "mine", role: undefined, name: "Mine" };
     design = { ...design, layers: [...design.layers, own] };
     for (const template of TEMPLATES) {
-      if (template.id === "blank") continue;
       design = buildDesign({
         ...carriedContent(design),
         doc: design.doc,
@@ -70,6 +70,19 @@ describe("templates", () => {
       expect(kept.logo?.src, template.id).toBe(logo.src);
       expect(kept.extras?.map((l) => l.id), template.id).toEqual(["mine"]);
     }
+  });
+
+  it("keep a hidden part hidden", () => {
+    const design = buildDesign({ doc, templateId: "horizon", theme: DEFAULT_THEME });
+    const layers = design.layers.map((l) => (l.role === "title" ? { ...l, visible: false } : l));
+    const next = buildDesign({
+      ...carriedContent({ ...design, layers }),
+      doc: design.doc,
+      templateId: "slant",
+      theme: DEFAULT_THEME,
+    });
+    expect(next.layers.find((l) => l.role === "title")?.visible).toBe(false);
+    expect(next.layers.find((l) => l.role === "kicker")?.visible).toBe(true);
   });
 
   it("give the same layers for the same input", () => {

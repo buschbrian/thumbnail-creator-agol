@@ -30,7 +30,6 @@ export function InlineTextEditor({ layer, scale }: { layer: TextLayer; scale: nu
       }
       onBlur={() => useUIStore.getState().setEditingText(null)}
       onKeyDown={(event) => {
-        event.stopPropagation();
         if (event.key === "Escape" || (event.key === "Enter" && !event.shiftKey)) {
           event.preventDefault();
           event.currentTarget.blur();

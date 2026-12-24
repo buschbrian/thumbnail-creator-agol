@@ -1,3 +1,4 @@
+import { loadCachedImage } from "../render/assets";
 import type { DesignState } from "../state/types";
 import {
   DESIGN_SNAPSHOT_FORMAT,
@@ -39,5 +40,11 @@ export async function readProjectFile(file: File): Promise<DesignState> {
   if (file.size > MAX_PROJECT_BYTES) {
     throw new Error("This project file is too large to open.");
   }
-  return parseProject(await file.text());
+  const design = parseProject(await file.text());
+  try {
+    await Promise.all(design.layers.map((l) => ("src" in l ? loadCachedImage(l.src) : null)));
+  } catch (cause) {
+    throw new Error("A picture inside this project file is damaged.", { cause });
+  }
+  return design;
 }

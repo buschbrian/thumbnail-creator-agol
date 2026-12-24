@@ -202,20 +202,17 @@ export async function fetchAgolInfo(target: AgolTarget): Promise<AgolSourceInfo>
   return serviceInfoFromJson(json, target);
 }
 
-/**
- * Re-fetches a remote image as a blob so the export canvas is never tainted.
- * Returns an object URL valid for this session only.
- */
-export async function fetchImageAsObjectUrl(url: string): Promise<string> {
+/** Downloads a remote image so the export canvas is never tainted. */
+export async function fetchImageFile(url: string): Promise<File> {
   let response: Response;
   try {
     response = await fetch(url);
   } catch {
-    throw new Error(`Could not download image: ${url}`);
+    throw new Error("The current thumbnail could not be downloaded.");
   }
   if (!response.ok) {
-    throw new Error(`Image request failed (HTTP ${response.status}).`);
+    throw new Error(`The current thumbnail could not be downloaded (HTTP ${response.status}).`);
   }
   const blob = await response.blob();
-  return URL.createObjectURL(blob);
+  return new File([blob], "current thumbnail", { type: blob.type });
 }

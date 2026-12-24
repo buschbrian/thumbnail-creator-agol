@@ -45,8 +45,8 @@ interface UIState {
   exportBusy: boolean;
   setExportBusy: (busy: boolean) => void;
 
-  /** Layers as last saved, exported or opened; used to warn before leaving. */
-  savedLayers: DesignState["layers"] | null;
+  /** The design as last saved, exported or opened; used to warn before leaving. */
+  saved: DesignState | null;
   markSaved: () => void;
 }
 
@@ -85,6 +85,9 @@ export const useUIStore = create<UIState>((set, get) => ({
   exportBusy: false,
   setExportBusy: (exportBusy) => set({ exportBusy }),
 
-  savedLayers: null,
-  markSaved: () => set({ savedLayers: useEditorStore.getState().layers }),
+  saved: null,
+  markSaved: () => {
+    const { doc, backgroundColor, layers } = useEditorStore.getState();
+    set({ saved: { doc, backgroundColor, layers } });
+  },
 }));

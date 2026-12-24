@@ -43,7 +43,8 @@ After changes: run lint, typecheck, test, and build. Keep all four green.
   (`templates/templates.ts`, built with `templates/kit.ts`) place layers with a
   `role`; `carriedContent()` finds content by role when the layout changes.
   Layers without a role belong to the user and must survive every change.
-- Templates may only use colors from the theme (with `alpha()`). `retheme()`
+- Templates use colors from the theme (with `alpha()`); the white paper in
+  `print` is the one exception. `retheme()`
   recolors by matching theme values, so the tokens in a theme must be distinct.
 - `buildDesign()` is pure apart from layer ids. The gallery and `series/` use it
   without touching the editor store.

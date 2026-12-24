@@ -61,6 +61,7 @@ export function MapDialog() {
   const [error, setError] = useState("");
   const [size, setSize] = useState({ width: 0, height: 0 });
   const frameRef = useRef<HTMLDivElement>(null);
+  const openRef = useRef(true);
   const dragRef = useRef<{ x: number; y: number } | null>(null);
   const dialogRef = useDomEvents([["calciteDialogClose", () => closeDialog()]]);
   const searchRef = useDomEvents([
@@ -70,6 +71,13 @@ export function MapDialog() {
   useEffect(() => {
     lastView = { view, basemap: basemapId };
   }, [view, basemapId]);
+
+  useEffect(() => {
+    openRef.current = true;
+    return () => {
+      openRef.current = false;
+    };
+  }, []);
 
   useLayoutEffect(() => {
     const frame = frameRef.current;
@@ -125,6 +133,8 @@ export function MapDialog() {
       // Draw at the design's size but show exactly the framed area.
       const zoom = view.zoom + Math.log2(target.width / size.width);
       const src = await snapshotMap({ ...view, zoom }, target.width, target.height, basemapId);
+      // Cancelled while the map was loading.
+      if (!openRef.current) return URL.revokeObjectURL(src);
       useEditorStore.getState().setBackgroundImage(src);
       closeDialog();
     } catch (e) {

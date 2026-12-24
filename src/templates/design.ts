@@ -1,6 +1,6 @@
 import type { ArtId } from "../art/artIds";
 import { newId } from "../state/id";
-import type { DesignState, DocumentSpec, Layer } from "../state/types";
+import type { DesignState, DocumentSpec, Layer, LayerDraft, LayerRole } from "../state/types";
 import { THEMES, type Theme } from "../theme/themes";
 import { itemTypeFor } from "./itemTypes";
 import type { PhotoSource, TemplateContent } from "./kit";
@@ -21,13 +21,54 @@ export interface DesignInput {
   photo?: PhotoSource;
   logo?: TemplateContent["logo"];
   art?: ArtSettings;
+  /** Parts the user has hidden, which stay hidden in the new layout. */
+  hidden?: LayerRole[];
   /** Layers added by hand, kept on top of the new layout. */
   extras?: Layer[];
 }
 
+/** Keeps a photo or logo that the layout has no place for. */
+function withUnplaced(
+  layers: LayerDraft[],
+  { width, height }: DocumentSpec,
+  photo: PhotoSource | undefined,
+  logo: TemplateContent["logo"],
+): LayerDraft[] {
+  const out = [...layers];
+  if (photo && !out.some((l) => l.role === "visual")) {
+    out.unshift({
+      ...photo,
+      name: "Background image",
+      type: "backgroundImage",
+      role: "visual",
+      x: 0,
+      y: 0,
+      opacity: 1,
+      visible: true,
+    });
+  }
+  if (logo && !out.some((l) => l.role === "logo")) {
+    const edge = Math.min(width, height);
+    const scale = Math.min((edge * 0.28) / logo.width, (edge * 0.14) / logo.height);
+    const box = { width: Math.round(logo.width * scale), height: Math.round(logo.height * scale) };
+    out.push({
+      ...box,
+      name: "Logo",
+      type: "logo",
+      role: "logo",
+      src: logo.src,
+      x: Math.round(width - box.width - edge * 0.05),
+      y: Math.round(height - box.height - edge * 0.05),
+      opacity: 1,
+      visible: true,
+    });
+  }
+  return out;
+}
+
 /** Builds a finished design. Pure apart from new layer ids. */
 export function buildDesign(input: DesignInput): DesignState {
-  const { theme, photo, logo, extras = [] } = input;
+  const { theme, photo, logo, hidden = [], extras = [] } = input;
   const template = findTemplate(input.templateId) ?? TEMPLATES[0];
   const type = itemTypeFor(input.doc.itemType);
   const doc: DocumentSpec = {
@@ -55,7 +96,14 @@ export function buildDesign(input: DesignInput): DesignState {
     doc,
     backgroundColor,
     layers: [
-      ...layers.map((draft) => ({ ...draft, id: newId() }) as Layer),
+      ...withUnplaced(layers, doc, photo, logo).map(
+        (draft) =>
+          ({
+            ...draft,
+            id: newId(),
+            visible: draft.visible && !(draft.role && hidden.includes(draft.role)),
+          }) as Layer,
+      ),
       ...extras,
     ],
   };
@@ -64,7 +112,7 @@ export function buildDesign(input: DesignInput): DesignState {
 /** Pulls out what should survive a template change. */
 export function carriedContent(
   state: DesignState,
-): Pick<DesignInput, "photo" | "logo" | "art" | "extras"> {
+): Pick<DesignInput, "photo" | "logo" | "art" | "hidden" | "extras"> {
   const { layers } = state;
   const picture =
     layers.find((l) => l.type === "backgroundImage") ??
@@ -91,6 +139,7 @@ export function carriedContent(
       art?.type === "art"
         ? { artId: art.artId, seed: art.seed, detail: art.detail }
         : undefined,
+    hidden: layers.flatMap((l) => (l.role && l.role !== "decor" && !l.visible ? [l.role] : [])),
     extras: layers.filter((l) => l.role === undefined && l.type !== "backgroundImage"),
   };
 }
