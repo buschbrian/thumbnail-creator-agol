@@ -103,6 +103,18 @@ function list(item: Field, length: number): Field {
   };
 }
 
+function set(options: readonly string[]): Field {
+  return (value, path, issues) => {
+    if (!Array.isArray(value) || !value.every((v) => options.includes(v as string))) {
+      issues.push(`${path} must only contain ${options.join(", ")}`);
+      return value;
+    }
+    return [...new Set(value)];
+  };
+}
+
+const ROLES = ["title", "subtitle", "kicker", "logo", "badge", "visual", "decor"] as const;
+
 function object(fields: Fields): Field {
   return (value, path, issues) => {
     if (!isRecord(value)) {
@@ -127,7 +139,7 @@ const BASE: Fields = {
   opacity: between(0, 1),
   visible: flag,
   locked: optional(flag),
-  role: optional(oneOf("title", "subtitle", "kicker", "logo", "badge", "visual", "decor")),
+  role: optional(oneOf(...ROLES)),
   shadow: optional(object({ color, blur: between(0, 2000), x: finite, y: finite })),
 };
 
@@ -221,6 +233,7 @@ const readDocument = object({
     }),
   ),
   altTextOverride: optional(string(4000)),
+  hiddenRoles: optional(set(ROLES)),
 });
 
 function readLayers(value: unknown, issues: string[]): unknown[] {

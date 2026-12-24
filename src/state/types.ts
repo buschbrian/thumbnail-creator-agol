@@ -178,6 +178,8 @@ export interface DocumentSpec {
   /** Stored in full so a project keeps its colours on any computer. */
   theme?: Theme;
   altTextOverride?: string;
+  /** Hidden parts the current layout has no place for, so they stay hidden later. */
+  hiddenRoles?: LayerRole[];
 }
 
 /** The complete design data tracked by editor history and portable snapshots. */

@@ -72,15 +72,27 @@ describe("templates", () => {
     }
   });
 
+  it("place a very wide logo at a size that can be saved", () => {
+    const wide = { ...logo, width: 1000, height: 10 };
+    const design = buildDesign({
+      doc: { ...doc, width: 50, height: 50 },
+      templateId: "blank",
+      theme: DEFAULT_THEME,
+      logo: wide,
+    });
+    expect(() => createDesignSnapshot(design)).not.toThrow();
+  });
+
   it("keep a hidden part hidden", () => {
     const design = buildDesign({ doc, templateId: "horizon", theme: DEFAULT_THEME });
     const layers = design.layers.map((l) => (l.role === "title" ? { ...l, visible: false } : l));
-    const next = buildDesign({
-      ...carriedContent({ ...design, layers }),
-      doc: design.doc,
-      templateId: "slant",
-      theme: DEFAULT_THEME,
-    });
+    const change = (from: DesignState, templateId: string): DesignState =>
+      buildDesign({ ...carriedContent(from), doc: from.doc, templateId, theme: DEFAULT_THEME });
+    // Blank has no title, so it has to remember.
+    const blank = change({ ...design, layers }, "blank");
+    expect(parseDesignSnapshot(createDesignSnapshot(blank)).doc.hiddenRoles).toEqual(["title"]);
+    const next = change(blank, "slant");
+    expect(next.doc.hiddenRoles).toBeUndefined();
     expect(next.layers.find((l) => l.role === "title")?.visible).toBe(false);
     expect(next.layers.find((l) => l.role === "kicker")?.visible).toBe(true);
   });

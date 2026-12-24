@@ -50,7 +50,10 @@ function withUnplaced(
   if (logo && !out.some((l) => l.role === "logo")) {
     const edge = Math.min(width, height);
     const scale = Math.min((edge * 0.28) / logo.width, (edge * 0.14) / logo.height);
-    const box = { width: Math.round(logo.width * scale), height: Math.round(logo.height * scale) };
+    const box = { 
+      width: Math.max(1, Math.round(logo.width * scale)),
+      height: Math.max(1, Math.round(logo.height * scale)),
+    };
     out.push({
       ...box,
       name: "Logo",
@@ -71,8 +74,9 @@ export function buildDesign(input: DesignInput): DesignState {
   const { theme, photo, logo, hidden = [], extras = [] } = input;
   const template = findTemplate(input.templateId) ?? TEMPLATES[0];
   const type = itemTypeFor(input.doc.itemType);
+  const { hiddenRoles: _old, ...rest } = input.doc;
   const doc: DocumentSpec = {
-    ...input.doc,
+    ...rest,
     itemType: input.doc.itemType ?? type.label,
     kicker: input.doc.kicker ?? type.kicker,
     templateId: template.id,
@@ -92,11 +96,13 @@ export function buildDesign(input: DesignInput): DesignState {
       art: input.art ?? { artId: type.artId, seed: 7, detail: 1 },
     },
   });
+  const placed = withUnplaced(layers, doc, photo, logo);
+  const waiting = hidden.filter((role) => !placed.some((l) => l.role === role));
   return {
-    doc,
+    doc: waiting.length > 0 ? { ...doc, hiddenRoles: waiting } : doc,
     backgroundColor,
     layers: [
-      ...withUnplaced(layers, doc, photo, logo).map(
+      ...placed.map(
         (draft) =>
           ({
             ...draft,
@@ -139,7 +145,12 @@ export function carriedContent(
       art?.type === "art"
         ? { artId: art.artId, seed: art.seed, detail: art.detail }
         : undefined,
-    hidden: layers.flatMap((l) => (l.role && l.role !== "decor" && !l.visible ? [l.role] : [])),
+    hidden: [
+      ...new Set([
+        ...(state.doc.hiddenRoles ?? []),
+        ...layers.flatMap((l) => (l.role && l.role !== "decor" && !l.visible ? [l.role] : [])),
+      ]),
+    ],
     extras: layers.filter((l) => l.role === undefined && l.type !== "backgroundImage"),
   };
 }
