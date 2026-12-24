@@ -9,8 +9,11 @@ import {
 } from "../brand/parseColors";
 import { useBrandStore } from "../brand/brandStore";
 import type { BrandKitFile } from "../brand/types";
+import { downloadBlob } from "../export/download";
+import { slugify } from "../export/filename";
 import { useDomEvents } from "../hooks/useDomEvents";
 import { useEditorStore } from "../state/store";
+import { themeFromBrand } from "../theme/themes";
 import { useUIStore } from "../ui/uiStore";
 
 const COLOR_FILE_ACCEPT =
@@ -28,12 +31,7 @@ function downloadBrandKit(): void {
   const blob = new Blob([JSON.stringify(payload, null, 2)], {
     type: "application/json",
   });
-  const url = URL.createObjectURL(blob);
-  const anchor = document.createElement("a");
-  anchor.href = url;
-  anchor.download = `${(state.name || "brand").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "brand"}-kit.brandkit.json`;
-  anchor.click();
-  URL.revokeObjectURL(url);
+  downloadBlob(blob, `${slugify(state.name || "brand")}-kit.brandkit.json`);
 }
 
 export function BrandPanel() {
@@ -160,10 +158,10 @@ export function BrandPanel() {
 
   return (
     <div className="tab-body brand-panel">
-      <h3 className="section-title">
+      <h2 className="section-title">
         Organization brand
         <span className="section-hint">saved automatically</span>
-      </h3>
+      </h2>
 
       <div className="field">
         <span className="field-label">Kit name</span>
@@ -177,7 +175,7 @@ export function BrandPanel() {
         />
       </div>
 
-      <h3 className="section-title section-title-gap">Logo</h3>
+      <h2 className="section-title">Logo</h2>
       {logo ? (
         <div className="brand-logo-preview">
           <img src={logo.src} alt="Brand logo preview" />
@@ -201,6 +199,7 @@ export function BrandPanel() {
         />
         <calcite-button
           scale="s"
+          kind="neutral"
           appearance="outline-fill"
           icon-start="upload"
           width="full"
@@ -244,7 +243,7 @@ export function BrandPanel() {
         />
       </div>
 
-      <h3 className="section-title section-title-gap">Import colors</h3>
+      <h2 className="section-title">Import colors</h2>
       <calcite-segmented-control
         ref={modeRef}
         scale="s"
@@ -274,6 +273,7 @@ export function BrandPanel() {
         />
         <calcite-button
           scale="s"
+          kind="neutral"
           appearance="outline-fill"
           icon-start="file"
           width="full"
@@ -292,6 +292,7 @@ export function BrandPanel() {
       />
       <calcite-button
         scale="s"
+        kind="neutral"
         appearance="outline-fill"
         width="full"
         disabled={!pasteText.trim()}
@@ -303,10 +304,22 @@ export function BrandPanel() {
         Import pasted colors
       </calcite-button>
 
-      <h3 className="section-title section-title-gap">
+      <h2 className="section-title">
         Palette
         <span className="section-hint">{colors.length} colors · click to set canvas</span>
-      </h3>
+      </h2>
+      {colors.length > 0 ? (
+        <calcite-button
+          scale="s"
+          width="full"
+          onClick={() => {
+            const theme = themeFromBrand(colors, name);
+            if (theme) useEditorStore.getState().applyTheme(theme);
+          }}
+        >
+          Use brand colors in this design
+        </calcite-button>
+      ) : null}
       {colors.length > 0 ? (
         <div className="brand-swatches">
           {colors.map((color, index) => (
@@ -353,10 +366,11 @@ export function BrandPanel() {
         </p>
       )}
 
-      <h3 className="section-title section-title-gap">Share kit</h3>
+      <h2 className="section-title">Share kit</h2>
       <div className="field-row brand-action-stack">
         <calcite-button
           scale="s"
+          kind="neutral"
           appearance="outline-fill"
           icon-start="download"
           width="full"

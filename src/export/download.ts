@@ -3,8 +3,7 @@ export function downloadBlob(blob: Blob, filename: string): void {
   const anchor = document.createElement("a");
   anchor.href = url;
   anchor.download = filename;
-  document.body.appendChild(anchor);
+  // Kept out of the page: an open dialog cancels clicks made outside itself.
   anchor.click();
-  anchor.remove();
   setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }

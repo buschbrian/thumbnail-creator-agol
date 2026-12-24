@@ -26,16 +26,16 @@ describe("generateAltText", () => {
       [iconLayer("map")],
     );
     expect(text).toContain('web map "Trail Conditions"');
-    expect(text).toContain("map symbol");
+    expect(text).toContain("map icon");
   });
 
   it("falls back to generic item wording", () => {
     const text = generateAltText(DOC, []);
     expect(text).toContain('item "Trail Conditions"');
-    expect(text).toContain("flat background");
+    expect(text).not.toContain(" with ");
   });
 
-  it("describes photo backgrounds and logos", () => {
+  it("describes pictures and logos", () => {
     const layers: Layer[] = [
       {
         id: "b1",
@@ -62,7 +62,7 @@ describe("generateAltText", () => {
       },
     ];
     const text = generateAltText(DOC, layers);
-    expect(text).toContain("photo background");
+    expect(text).toContain("a picture");
     expect(text).toContain("logo");
   });
 });

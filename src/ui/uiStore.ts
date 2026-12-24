@@ -1,4 +1,6 @@
 import { create } from "zustand";
+import { useEditorStore } from "../state/store";
+import type { DesignState } from "../state/types";
 
 export type AlertKind = "info" | "success" | "warning" | "danger";
 
@@ -9,10 +11,9 @@ export interface AlertItem {
   message: string;
 }
 
-export type RightTab = "layers" | "properties" | "export";
+export type LeftTab = "design" | "picture" | "elements" | "brand";
 
-export type LeftTab = "templates" | "brand" | "elements" | "text" | "background";
-
+export type DialogId = "map" | "series" | "export" | "icons";
 
 export interface ExportSettings {
   format: "png" | "jpeg";
@@ -26,25 +27,27 @@ interface UIState {
   pushAlert: (kind: AlertKind, title: string, message?: string) => void;
   dismissAlert: (id: number) => void;
 
-  rightTab: RightTab;
-  setRightTab: (tab: RightTab) => void;
-
   leftTab: LeftTab;
   setLeftTab: (tab: LeftTab) => void;
 
-  iconPickerOpen: boolean;
+  dialog: DialogId | null;
   replaceIconTargetId: string | null;
+  openDialog: (dialog: DialogId) => void;
   openIconPicker: (replaceTargetId?: string | null) => void;
-  closeIconPicker: () => void;
+  closeDialog: () => void;
+
+  /** Text layer being edited in place on the canvas. */
+  editingTextId: string | null;
+  setEditingText: (id: string | null) => void;
 
   exportSettings: ExportSettings;
   setExportSettings: (patch: Partial<ExportSettings>) => void;
   exportBusy: boolean;
   setExportBusy: (busy: boolean) => void;
 
-  generateOpen: boolean;
-  openGenerate: () => void;
-  closeGenerate: () => void;
+  /** Layers as last saved, exported or opened; used to warn before leaving. */
+  savedLayers: DesignState["layers"] | null;
+  markSaved: () => void;
 }
 
 export const useUIStore = create<UIState>((set, get) => ({
@@ -53,30 +56,28 @@ export const useUIStore = create<UIState>((set, get) => ({
   pushAlert: (kind, title, message = "") => {
     const id = nextAlertId++;
     set((state) => ({
-      alerts: [...state.alerts.slice(-3), { id, kind, title, message }],
+      alerts: [...state.alerts.slice(-2), { id, kind, title, message }],
     }));
     if (kind !== "danger") {
-      setTimeout(() => get().dismissAlert(id), 6000);
+      setTimeout(() => get().dismissAlert(id), 4500);
     }
   },
 
   dismissAlert: (id) =>
     set((state) => ({ alerts: state.alerts.filter((a) => a.id !== id) })),
 
-  rightTab: "layers",
-  setRightTab: (rightTab) => set({ rightTab }),
-
-  leftTab: "templates",
+  leftTab: "design",
   setLeftTab: (leftTab) => set({ leftTab }),
 
-  iconPickerOpen: false,
+  dialog: null,
   replaceIconTargetId: null,
+  openDialog: (dialog) => set({ dialog }),
+  openIconPicker: (replaceIconTargetId = null) =>
+    set({ dialog: "icons", replaceIconTargetId }),
+  closeDialog: () => set({ dialog: null, replaceIconTargetId: null }),
 
-  openIconPicker: (replaceTargetId = null) =>
-    set({ iconPickerOpen: true, replaceIconTargetId: replaceTargetId }),
-
-  closeIconPicker: () =>
-    set({ iconPickerOpen: false, replaceIconTargetId: null }),
+  editingTextId: null,
+  setEditingText: (editingTextId) => set({ editingTextId }),
 
   exportSettings: { format: "png", quality: 90 },
   setExportSettings: (patch) =>
@@ -84,7 +85,6 @@ export const useUIStore = create<UIState>((set, get) => ({
   exportBusy: false,
   setExportBusy: (exportBusy) => set({ exportBusy }),
 
-  generateOpen: false,
-  openGenerate: () => set({ generateOpen: true }),
-  closeGenerate: () => set({ generateOpen: false }),
+  savedLayers: null,
+  markSaved: () => set({ savedLayers: useEditorStore.getState().layers }),
 }));

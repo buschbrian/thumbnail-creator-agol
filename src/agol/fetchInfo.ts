@@ -1,3 +1,4 @@
+import type { Extent } from "../map/tiles";
 import type { AgolServiceType, AgolTarget } from "./parseInput";
 
 export interface AgolSourceInfo {
@@ -9,6 +10,8 @@ export interface AgolSourceInfo {
   owner?: string;
   tags: string[];
   thumbnailAbsoluteUrl?: string;
+  /** Longitude/latitude bounds, when the item publishes them. */
+  extent?: Extent;
   sourceUrl: string;
 }
 
@@ -74,6 +77,36 @@ async function fetchJson(url: string): Promise<Record<string, unknown>> {
   return (data ?? {}) as Record<string, unknown>;
 }
 
+function makeExtent(west: unknown, south: unknown, east: unknown, north: unknown): Extent | undefined {
+  const box = [west, south, east, north].map((v) => (typeof v === "number" ? v : NaN));
+  if (!box.every(Number.isFinite) || box[0] >= box[2] || box[1] >= box[3]) return undefined;
+  if (box[0] < -180 || box[2] > 180 || box[1] < -90 || box[3] > 90) return undefined;
+  return { west: box[0], south: box[1], east: box[2], north: box[3] };
+}
+
+/** Item extents are always [[west, south], [east, north]] in degrees. */
+export function itemExtent(value: unknown): Extent | undefined {
+  if (!Array.isArray(value) || value.length !== 2) return undefined;
+  const [min, max] = value as unknown[];
+  if (!Array.isArray(min) || !Array.isArray(max)) return undefined;
+  return makeExtent(min[0], min[1], max[0], max[1]);
+}
+
+/** Reads a service extent in degrees or Web Mercator; other systems are skipped. */
+export function serviceExtent(value: unknown): Extent | undefined {
+  if (!value || typeof value !== "object") return undefined;
+  const { xmin, ymin, xmax, ymax, spatialReference } = value as Record<string, unknown>;
+  const reference = (spatialReference ?? {}) as { wkid?: number; latestWkid?: number };
+  const wkid = reference.latestWkid ?? reference.wkid;
+  if (wkid === 4326) return makeExtent(xmin, ymin, xmax, ymax);
+  if (wkid !== 3857 && wkid !== 102100) return undefined;
+  const radius = 6378137;
+  const lon = (x: unknown): number => (Number(x) / radius) * (180 / Math.PI);
+  const lat = (y: unknown): number =>
+    (2 * Math.atan(Math.exp(Number(y) / radius)) - Math.PI / 2) * (180 / Math.PI);
+  return makeExtent(lon(xmin), lat(ymin), lon(xmax), lat(ymax));
+}
+
 const SERVICE_TYPE_NAMES: Record<AgolServiceType, string> = {
   MapServer: "Map service",
   FeatureServer: "Feature layer",
@@ -133,6 +166,7 @@ function itemInfoFromJson(
     owner: typeof json.owner === "string" ? json.owner : undefined,
     tags,
     thumbnailAbsoluteUrl,
+    extent: itemExtent(json.extent),
     sourceUrl: target.sourceUrl,
   };
 }
@@ -154,6 +188,7 @@ function serviceInfoFromJson(
     typeName: SERVICE_TYPE_NAMES[target.serviceType],
     snippet: text ? truncate(text) : undefined,
     tags: [],
+    extent: serviceExtent(json.fullExtent ?? json.extent),
     sourceUrl: target.sourceUrl,
   };
 }

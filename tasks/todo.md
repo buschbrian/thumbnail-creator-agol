@@ -12,6 +12,21 @@ npm run build
 
 Run `npm run test:e2e` whenever a task changes visible browser behavior.
 
+## Status after the December 2026 redesign
+
+The checkboxes below describe the original plan and were not re-audited. The
+redesign on branch `studio-upgrade` covers most of these in a different form:
+
+- Opening projects (T04), duplicate, copy and paste (T06, T07), align and lock
+  (T10, T11), foreground images with crop controls (T14, T15).
+- Quality checks and item-card preview (T17, T18, T20).
+- Layouts for every item type (T33 to T35), many-items input, zip and alt-text
+  file (T36 to T41, T43), and a shuffle in place of scored variations (T46).
+
+Still open: multi-select and groups (T08, T09, T12, T13), safe-area guides
+(T19), brand-kit v2 and organization theme import (T22 to T27), and template
+packs (T28 to T32).
+
 ## Phase 1: Safety and Portability
 
 ## T01: Fix Brand panel responsive overflow

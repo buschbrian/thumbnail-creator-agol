@@ -70,7 +70,7 @@ describe("portable project export", () => {
     });
 
     expect(prepared.snapshot.format).toBe("thumbnail-maker-design");
-    expect(prepared.snapshot.version).toBe(1);
+    expect(prepared.snapshot.version).toBe(2);
     expect(prepared.json).not.toContain("blob:");
     expect(prepared.snapshot.layers[0]).toMatchObject({
       src: expect.stringMatching(/^data:image\/png;base64,/),

@@ -34,6 +34,17 @@ function sharingBaseFromParts(origin: string, pathPrefix: string): string {
   return `${origin}${cleanPrefix}/sharing/rest`;
 }
 
+function arcgisOnlineItem(rawId: string): AgolTarget {
+  const id = rawId.toLowerCase();
+  const sharingBase = "https://www.arcgis.com/sharing/rest";
+  return {
+    kind: "item",
+    id,
+    sharingBase,
+    sourceUrl: `${sharingBase}/content/items/${id}`,
+  };
+}
+
 /**
  * Accepts the URL shapes organizations actually paste:
  * - item pages: https://org.maps.arcgis.com/home/item.html?id=<32-hex>
@@ -41,6 +52,7 @@ function sharingBaseFromParts(origin: string, pathPrefix: string): string {
  * - sharing REST items: https://www.arcgis.com/sharing/rest/content/items/<32-hex>
  * - bare 32-character item IDs
  * - ArcGIS Server services: …/rest/services/Folder/Name/FeatureServer[/0][?f=json]
+ * - app links on arcgis.com: StoryMaps, Dashboards, Experience Builder, Instant Apps
  * Returns null for anything unrecognized.
  */
 export function parseAgolInput(rawInput: string): AgolTarget | null {
@@ -48,13 +60,7 @@ export function parseAgolInput(rawInput: string): AgolTarget | null {
   if (!raw) return null;
 
   if (ITEM_ID_RE.test(raw)) {
-    const sharingBase = "https://www.arcgis.com/sharing/rest";
-    return {
-      kind: "item",
-      id: raw.toLowerCase(),
-      sharingBase,
-      sourceUrl: `${sharingBase}/content/items/${raw.toLowerCase()}`,
-    };
+    return arcgisOnlineItem(raw);
   }
 
   let text = raw;
@@ -120,6 +126,15 @@ export function parseAgolInput(rawInput: string): AgolTarget | null {
       const normalized = `${url.origin}${basePath}/rest/services/${serviceSegments.join("/")}`;
       return { kind: "service", url: normalized, serviceType, sourceUrl: normalized };
     }
+  }
+
+  // App links carry the item ID in the path, the query or the hash:
+  // storymaps.arcgis.com/stories/<id>, …/apps/dashboards/<id>, ?appid=<id>
+  if (/(^|\.)arcgis\.com$/i.test(url.hostname)) {
+    const found = `${path}${url.search}${url.hash}`.match(
+      /[/=#]([0-9a-f]{32})(?=$|[/?&#])/i,
+    );
+    if (found) return arcgisOnlineItem(found[1]);
   }
 
   return null;

@@ -33,25 +33,38 @@ After changes: run lint, typecheck, test, and build. Keep all four green.
 ## Architecture rules
 
 - Layers are a discriminated union in `src/state/types.ts`; every new layer
-  type must be handled in `LayerNode.tsx`, `PropertiesPanel.tsx`,
-  `LayersList.tsx`, and the store actions. `LayerDraft` (templates) is a
-  DISTRIBUTIVE omit — keep it that way or template switches stop narrowing.
-- Templates are split across `templates/templateKit.ts` (builders),
-  `templatesItemsA/B.ts` (AGOL item types) and `templatesEssentials.ts`;
-  `templates.ts` aggregates. Every template `iconId` must exist in the
-  generated icon catalog (enforced by `templates.test.ts`).
+  type must be handled in `render/LayerVisual.tsx`, `panels/Inspector.tsx`,
+  `panels/LayersList.tsx`, `project/schema.ts` and the store. `LayerDraft`
+  (templates) is a DISTRIBUTIVE omit — keep it that way or template switches
+  stop narrowing.
+- `LayerVisual` is the ONLY renderer. The editor, gallery, previews, many-item
+  grid and exports all use it. Never draw a design another way.
+- Layout, theme and content are independent. Templates
+  (`templates/templates.ts`, built with `templates/kit.ts`) place layers with a
+  `role`; `carriedContent()` finds content by role when the layout changes.
+  Layers without a role belong to the user and must survive every change.
+- Templates may only use colors from the theme (with `alpha()`). `retheme()`
+  recolors by matching theme values, so the tokens in a theme must be distinct.
+- `buildDesign()` is pure apart from layer ids. The gallery and `series/` use it
+  without touching the editor store.
+- Map art (`art/`) must be a pure function of its settings. No `Math.random()`.
+- Project files are version 2 in `project/schema.ts`; version 1 must still open.
+  Add new layer fields to the schema's field table or saving fails.
 - History only tracks `{ doc, backgroundColor, layers }`. During canvas drags
   the Konva node is mutated directly and committed once on dragend/transformend.
 - For live control edits use the pause/resume pattern: `pauseHistory()` before
   continuous updates, then commit the final value and call `resumeHistory()`.
-- Export renders an offscreen stage by cloning only the Konva layer named
-  `"content"`. Guides, transformer, and snap lines live on the `"guides"`
-  layer and are never exported. Never add UI chrome to the content layer.
-- The background fill rect lives inside the content layer (`id="bg-fill"`).
+- Exports render offscreen through `render/renderDesign.tsx`, which has no
+  editor UI in it. Guides, handles and snap lines belong to the editor canvas's
+  `"guides"` layer. Never add UI to `LayerVisual`.
 - Accessibility: `export/altText.ts` generates alt text from doc+layers;
   `export/metadata.ts` embeds it (PNG tEXt chunks / JPEG COM). `performExport`
-  in `exportNow.ts` is the single export path — TopBar, ExportPanel and
-  Ctrl+S all route through it.
+  in `exportNow.ts` is the single path for exporting the open design; it and
+  the many-items zip share `exportDesign`.
+- Download through `export/download.ts`. An open Calcite dialog cancels clicks
+  on anything outside it, including a download link added to the page.
+- Fonts are bundled in `main.tsx` and listed in `constants.ts`. Entries marked
+  `legacy` stay so old projects open; do not offer them for new text.
 
 ## Calcite v5 gotchas
 
@@ -92,6 +105,9 @@ do not vendor their code or icon path data into this repository.
   service metadata (`?f=pjson`). No tokens, no auth, no writes. Remote
   thumbnail images MUST be re-fetched as blobs before use as layers so the
   export canvas is never tainted.
+- `src/map/` reads USGS National Map tiles (with CORS) and place names. These
+  and public ArcGIS reads are the only network requests allowed. Send a place
+  search only when the user submits it.
 
 ## Do not
 
