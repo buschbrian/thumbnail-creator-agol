@@ -10,6 +10,12 @@ export class ProjectAssetEncodingError extends Error {
   }
 }
 
+type PictureLayer = Extract<Layer, { src: string }>;
+
+function hasPicture(layer: Layer): layer is PictureLayer {
+  return "src" in layer;
+}
+
 export interface AssetCodecOptions {
   fetchObjectUrl?: (src: string) => Promise<Blob>;
 }
@@ -76,7 +82,7 @@ async function blobToDataUrl(blob: Blob): Promise<string> {
 }
 
 async function portableSource(
-  layer: Extract<Layer, { type: "backgroundImage" | "logo" }>,
+  layer: PictureLayer,
   fetchBlob: (src: string) => Promise<Blob>,
 ): Promise<string> {
   if (PORTABLE_IMAGE_RE.test(layer.src)) return layer.src;
@@ -104,7 +110,7 @@ export async function embedProjectAssets(
   // Check all sources before reading any assets; portableSource only receives local URLs.
   for (const layer of state.layers) {
     if (
-      (layer.type === "backgroundImage" || layer.type === "logo") &&
+      hasPicture(layer) &&
       !PORTABLE_IMAGE_RE.test(layer.src) &&
       !layer.src.startsWith("blob:")
     ) {
@@ -115,9 +121,7 @@ export async function embedProjectAssets(
   }
   const layers = await Promise.all(
     state.layers.map(async (layer): Promise<Layer> => {
-      if (layer.type !== "backgroundImage" && layer.type !== "logo") {
-        return { ...layer };
-      }
+      if (!hasPicture(layer)) return { ...layer };
       return { ...layer, src: await portableSource(layer, fetchBlob) };
     }),
   );

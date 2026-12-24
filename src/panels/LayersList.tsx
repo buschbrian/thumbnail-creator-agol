@@ -1,103 +1,105 @@
+import { useState } from "react";
 import { useEditorStore } from "../state/store";
 import type { Layer } from "../state/types";
+import { IconButton } from "../ui/lines";
 
 const TYPE_LABELS: Record<Layer["type"], string> = {
-  backgroundImage: "Background image",
+  backgroundImage: "Picture",
+  image: "Image",
+  art: "Map art",
   logo: "Logo",
   text: "Text",
   shape: "Shape",
   icon: "Icon",
 };
 
+function labelOf(layer: Layer): string {
+  if (layer.type === "text" && layer.text.trim()) return layer.text.trim().split("\n")[0];
+  return layer.name || TYPE_LABELS[layer.type];
+}
+
 export function LayersList() {
   const layers = useEditorStore((s) => s.layers);
   const selectedId = useEditorStore((s) => s.selectedId);
-  const select = useEditorStore((s) => s.select);
-  const moveLayer = useEditorStore((s) => s.moveLayer);
-  const removeLayer = useEditorStore((s) => s.removeLayer);
-  const updateLayer = useEditorStore((s) => s.updateLayer);
-
-  const ordered = [...layers].reverse();
+  const { select, moveLayer, reorderLayer, updateLayer } = useEditorStore.getState();
+  const [draggedId, setDraggedId] = useState<string | null>(null);
+  const [overId, setOverId] = useState<string | null>(null);
 
   if (layers.length === 0) {
-    return (
-      <p className="empty-hint">
-        No layers yet. Add text, a logo, or apply a template to get started.
-      </p>
-    );
+    return <p className="empty-hint">Nothing here yet. Pick a layout or add something.</p>;
   }
-
-  const hasBackgroundImage = layers[0]?.type === "backgroundImage";
-  const lowestMovableIndex = hasBackgroundImage ? 1 : 0;
+  const floor = layers[0]?.type === "backgroundImage" ? 1 : 0;
 
   return (
-    <calcite-list
-      selection-mode="none"
-      label="Layers, topmost first"
-    >
-      {ordered.map((layer) => {
-        const stackIndex = layers.indexOf(layer);
-        const canMoveUp = stackIndex < layers.length - 1;
-        const canMoveDown = stackIndex > lowestMovableIndex;
+    <ol className="layer-list" aria-label="Layers, topmost first">
+      {[...layers].reverse().map((layer) => {
+        const index = layers.indexOf(layer);
+        const label = labelOf(layer);
+        const movable = index >= floor;
         return (
-        <calcite-list-item
-          key={layer.id}
-          label={layer.name || TYPE_LABELS[layer.type]}
-          description={TYPE_LABELS[layer.type]}
-          selected={selectedId === layer.id}
-          onClick={() => select(layer.id)}
-        >
-          <calcite-action
-            slot="actions-start"
-            icon={layer.visible ? "view-visible" : "view-hide"}
-            scale="s"
-            text={
-              layer.visible ? `Hide ${layer.name}` : `Show ${layer.name}`
-            }
-            onClick={(event: React.MouseEvent) => {
-              event.stopPropagation();
-              updateLayer(layer.id, { visible: !layer.visible });
+          <li
+            key={layer.id}
+            className={`layer-row${layer.id === selectedId ? " is-selected" : ""}${layer.visible ? "" : " is-hidden"}${overId === layer.id ? " is-over" : ""}`}
+            draggable={movable}
+            onDragStart={(event) => {
+              event.dataTransfer.effectAllowed = "move";
+              event.dataTransfer.setData("text/plain", layer.id);
+              setDraggedId(layer.id);
             }}
-          />
-          <div slot="actions-end" className="row-actions">
-            {layer.type !== "backgroundImage" ? (
-              <>
-                <calcite-action
-                  icon="chevron-up"
-                  scale="s"
-                  text={`Move ${layer.name} up`}
-                  disabled={!canMoveUp}
-                  onClick={(event: React.MouseEvent) => {
-                    event.stopPropagation();
-                    moveLayer(layer.id, 1);
-                  }}
-                />
-                <calcite-action
-                  icon="chevron-down"
-                  scale="s"
-                  text={`Move ${layer.name} down`}
-                  disabled={!canMoveDown}
-                  onClick={(event: React.MouseEvent) => {
-                    event.stopPropagation();
-                    moveLayer(layer.id, -1);
-                  }}
-                />
-              </>
-            ) : null}
-            <calcite-action
-              icon="trash"
-              scale="s"
-              kind="danger"
-              text={`Delete ${layer.name}`}
-              onClick={(event: React.MouseEvent) => {
-                event.stopPropagation();
-                removeLayer(layer.id);
-              }}
+            onDragOver={(event) => {
+              if (!draggedId || !movable) return;
+              event.preventDefault();
+              setOverId(layer.id);
+            }}
+            onDragLeave={() => setOverId(null)}
+            onDrop={(event) => {
+              event.preventDefault();
+              if (draggedId) reorderLayer(draggedId, index);
+              setOverId(null);
+            }}
+            onDragEnd={() => {
+              setDraggedId(null);
+              setOverId(null);
+            }}
+          >
+            <button
+              type="button"
+              className="layer-name"
+              aria-pressed={layer.id === selectedId}
+              onClick={() => select(layer.id)}
+            >
+              <span>{label}</span>
+              <small>{TYPE_LABELS[layer.type]}</small>
+            </button>
+            <span className="layer-actions">
+              <IconButton
+                icon="up"
+                label={`Move ${label} up`}
+                disabled={!movable || index === layers.length - 1}
+                onClick={() => moveLayer(layer.id, 1)}
+              />
+              <IconButton
+                icon="down"
+                label={`Move ${label} down`}
+                disabled={index <= floor}
+                onClick={() => moveLayer(layer.id, -1)}
+              />
+            </span>
+            <IconButton
+              icon={layer.locked ? "lock" : "unlock"}
+              label={layer.locked ? `Unlock ${label}` : `Lock ${label}`}
+              pressed={Boolean(layer.locked)}
+              onClick={() => updateLayer(layer.id, { locked: !layer.locked })}
             />
-          </div>
-        </calcite-list-item>
+            <IconButton
+              icon={layer.visible ? "eye" : "eyeOff"}
+              label={layer.visible ? `Hide ${label}` : `Show ${label}`}
+              pressed={!layer.visible}
+              onClick={() => updateLayer(layer.id, { visible: !layer.visible })}
+            />
+          </li>
         );
       })}
-    </calcite-list>
+    </ol>
   );
 }

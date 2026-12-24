@@ -1,83 +1,114 @@
 import { useEffect } from "react";
-import { useEditorStore } from "../state/store";
 import { performExport } from "../export/exportNow";
+import { useEditorStore } from "../state/store";
+import type { Layer } from "../state/types";
+import { openFile } from "../ui/openFile";
+import { useUIStore } from "../ui/uiStore";
 
-function isTypingTarget(event: KeyboardEvent): boolean {
+function isTyping(event: Event): boolean {
   return event
     .composedPath()
-    .some((node) => {
-      if (!(node instanceof HTMLElement)) return false;
-      return (
-        node.tagName === "INPUT" ||
-        node.tagName === "TEXTAREA" ||
-        node.tagName === "SELECT" ||
-        node.isContentEditable
-      );
+    .some(
+      (node) =>
+        node instanceof HTMLElement &&
+        (["INPUT", "TEXTAREA", "SELECT"].includes(node.tagName) || node.isContentEditable),
+    );
+}
+
+const CONTROLS =
+  "calcite-slider, calcite-switch, calcite-select, calcite-segmented-control, calcite-color-picker, [role=tab]";
+
+let copied: Layer | null = null;
+
+function onKeyDown(event: KeyboardEvent): void {
+  const editor = useEditorStore.getState();
+  const history = useEditorStore.temporal.getState();
+  const mod = event.ctrlKey || event.metaKey;
+  const key = event.key.toLowerCase();
+
+  if (mod && key === "s") {
+    event.preventDefault();
+    void performExport();
+    return;
+  }
+  if (isTyping(event) || useUIStore.getState().dialog) return;
+
+  if (mod) {
+    if (key === "z") {
+      event.preventDefault();
+      if (event.shiftKey) history.redo();
+      else history.undo();
+    } else if (key === "y") {
+      event.preventDefault();
+      history.redo();
+    } else if (key === "c" && !window.getSelection()?.toString()) {
+      copied = editor.layers.find((l) => l.id === editor.selectedId) ?? null;
+    } else if (key === "d" && editor.selectedId) {
+      event.preventDefault();
+      editor.duplicateLayer(editor.selectedId);
+    }
+    return;
+  }
+
+  // Sliders, switches and tabs use these keys themselves.
+  if ((event.target as Element | null)?.closest?.(CONTROLS)) return;
+
+  if (key === "escape") {
+    editor.select(null);
+    return;
+  }
+
+  const layer = editor.layers.find((l) => l.id === editor.selectedId);
+  if (!layer) return;
+  if (key === "delete" || key === "backspace") {
+    event.preventDefault();
+    editor.removeLayer(layer.id);
+  } else if (event.altKey && (key === "arrowup" || key === "arrowdown")) {
+    event.preventDefault();
+    editor.moveLayer(layer.id, key === "arrowup" ? 1 : -1);
+  } else if (key.startsWith("arrow") && !layer.locked) {
+    event.preventDefault();
+    const step = event.shiftKey ? 10 : 1;
+    editor.updateLayer(layer.id, {
+      x: layer.x + (key === "arrowleft" ? -step : key === "arrowright" ? step : 0),
+      y: layer.y + (key === "arrowup" ? -step : key === "arrowdown" ? step : 0),
     });
+  }
+}
+
+/** A pasted screenshot becomes the picture; otherwise paste the copied layer. */
+function onPaste(event: ClipboardEvent): void {
+  if (isTyping(event) || useUIStore.getState().dialog) return;
+  const file = [...(event.clipboardData?.files ?? [])].find((f) => f.type.startsWith("image/"));
+  if (file) {
+    event.preventDefault();
+    void openFile(file);
+  } else if (copied && copied.type !== "backgroundImage") {
+    event.preventDefault();
+    useEditorStore.getState().pasteLayer(copied);
+  }
+}
+
+function onBeforeUnload(event: BeforeUnloadEvent): void {
+  const edited = useEditorStore.temporal.getState().pastStates.length > 0;
+  const { doc, backgroundColor, layers } = useEditorStore.getState();
+  const { saved } = useUIStore.getState();
+  const unchanged =
+    saved?.doc === doc && saved.layers === layers && saved.backgroundColor === backgroundColor;
+  if (edited && !unchanged) {
+    event.preventDefault();
+  }
 }
 
 export function useKeyboardShortcuts(): void {
   useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent): void => {
-      const store = useEditorStore.getState();
-      const mod = event.ctrlKey || event.metaKey;
-
-      if (mod && event.key.toLowerCase() === "s") {
-        event.preventDefault();
-        void performExport();
-        return;
-      }
-
-      if (mod && event.key.toLowerCase() === "z") {
-        if (isTypingTarget(event)) return;
-        event.preventDefault();
-        const temporal = useEditorStore.temporal.getState();
-        if (event.shiftKey) temporal.redo();
-        else temporal.undo();
-        return;
-      }
-
-      if (mod && event.key.toLowerCase() === "y") {
-        if (isTypingTarget(event)) return;
-        event.preventDefault();
-        useEditorStore.temporal.getState().redo();
-        return;
-      }
-
-      if ((event.key === "Delete" || event.key === "Backspace") && !isTypingTarget(event)) {
-        if (store.selectedId) {
-          event.preventDefault();
-          store.removeLayer(store.selectedId);
-        }
-        return;
-      }
-
-      if (
-        event.key.startsWith("Arrow") &&
-        !isTypingTarget(event) &&
-        store.selectedId
-      ) {
-        event.preventDefault();
-        const layer = store.layers.find((l) => l.id === store.selectedId);
-        if (!layer) return;
-        const step = event.shiftKey ? 10 : 1;
-        const dx =
-          event.key === "ArrowLeft" ? -step : event.key === "ArrowRight" ? step : 0;
-        const dy =
-          event.key === "ArrowUp" ? -step : event.key === "ArrowDown" ? step : 0;
-        store.updateLayer(layer.id, {
-          x: Math.round(layer.x + dx),
-          y: Math.round(layer.y + dy),
-        });
-        return;
-      }
-
-      if (event.key === "Escape") {
-        store.select(null);
-      }
-    };
-
     window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
+    window.addEventListener("paste", onPaste);
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("paste", onPaste);
+      window.removeEventListener("beforeunload", onBeforeUnload);
+    };
   }, []);
 }

@@ -128,7 +128,7 @@ describe("DesignSnapshot v1", () => {
 
   it.each([
     ["foreign format", "format", "foreign-design"],
-    ["unsupported version", "version", 2],
+    ["unsupported version", "version", 3],
   ])("rejects %s", (_label, field, value) => {
     const candidate = externalCopy();
     candidate[field] = value;

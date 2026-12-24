@@ -1,22 +1,27 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import { SIZE_PRESETS, matchingSizePreset } from "../presets/presets";
-import { useEditorStore, pauseHistory, resumeHistory } from "../state/store";
-import { useUIStore } from "../ui/uiStore";
+import { useEffect, useRef, useState } from "react";
 import { useDomEvents } from "../hooks/useDomEvents";
 import { useHistoryFlags } from "../hooks/useHistoryFlags";
-import { performExport } from "../export/exportNow";
+import { matchingSizePreset, SIZE_PRESETS } from "../presets/presets";
 import {
   downloadPreparedProject,
   prepareProjectExport,
   type PreparedProjectExport,
 } from "../project/exportProject";
+import { useEditorStore } from "../state/store";
+import { IconButton, LineIcon } from "../ui/lines";
+import { brandLogo, openFile } from "../ui/openFile";
+import { useUIStore } from "../ui/uiStore";
 
-function BrandMark(): React.ReactElement {
+const MIN_EDGE = 50;
+const MAX_EDGE = 8000;
+
+function BrandMark() {
   return (
-    <svg width="26" height="26" viewBox="0 0 16 16" aria-hidden="true">
-      <rect width="16" height="16" rx="4" fill="#272625" />
-      <path d="M3.6 11.2V6.9L7 4.2l3.1 2.7h2.5v4.3z" fill="#ffffff" />
-      <circle cx="11.6" cy="4.9" r="1.25" fill="#e8400d" />
+    <svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true">
+      <rect x="1" y="4" width="24" height="18" rx="3" fill="none" stroke="currentColor" strokeWidth="1.8" />
+      <path d="M2 18c4-1 5-7 9-7s5 5 14 3" fill="none" stroke="currentColor" strokeWidth="1.5" opacity=".55" />
+      <path d="M2 21c5 0 6-6 9.500-6s5.500 4 13 3" fill="none" stroke="currentColor" strokeWidth="1.5" opacity=".55" />
+      <path d="M17 12V5.500l5.500 2.200L17 10" fill="#ff5c8a" stroke="#ff5c8a" strokeWidth="1.4" strokeLinejoin="round" />
     </svg>
   );
 }
@@ -24,15 +29,13 @@ function BrandMark(): React.ReactElement {
 function SizeMenu({ onClose }: { onClose: () => void }) {
   const doc = useEditorStore((s) => s.doc);
   const setSize = useEditorStore((s) => s.setSize);
-  const pushAlert = useUIStore((s) => s.pushAlert);
-  const [customWidth, setCustomWidth] = useState(String(doc.width));
-  const [customHeight, setCustomHeight] = useState(String(doc.height));
-
+  const [custom, setCustom] = useState({ width: String(doc.width), height: String(doc.height) });
   const cardRef = useRef<HTMLDivElement>(null);
+  const active = matchingSizePreset(doc.width, doc.height)?.id;
 
   useEffect(() => {
     const onPointerDown = (event: PointerEvent): void => {
-      if (!cardRef.current?.contains(event.target as Node)) onClose();
+      if (!cardRef.current?.parentElement?.contains(event.target as Node)) onClose();
     };
     const onKeyDown = (event: KeyboardEvent): void => {
       if (event.key === "Escape") onClose();
@@ -45,29 +48,24 @@ function SizeMenu({ onClose }: { onClose: () => void }) {
     };
   }, [onClose]);
 
-  const activePresetId = matchingSizePreset(doc.width, doc.height)?.id ?? "custom";
-
-  const widthRef = useDomEvents([
-    ["calciteInputNumberInput", (e) => setCustomWidth((e.target as HTMLInputElement).value)],
-  ]);
-  const heightRef = useDomEvents([
-    ["calciteInputNumberInput", (e) => setCustomHeight((e.target as HTMLInputElement).value)],
-  ]);
+  const bind = (edge: "width" | "height") =>
+    [
+      "calciteInputNumberInput",
+      (e: Event) => {
+        const { value } = e.target as HTMLInputElement;
+        setCustom((now) => ({ ...now, [edge]: value }));
+      },
+    ] as const;
+  const widthRef = useDomEvents([bind("width")]);
+  const heightRef = useDomEvents([bind("height")]);
 
   const applyCustom = (): void => {
-    const width = Math.round(Number(customWidth));
-    const height = Math.round(Number(customHeight));
-    if (
-      !Number.isFinite(width) ||
-      !Number.isFinite(height) ||
-      width < 50 ||
-      height < 50
-    ) {
-      pushAlert("warning", "Invalid size", "Use dimensions of at least 50 pixels.");
-      return;
-    }
-    if (width > 8000 || height > 8000) {
-      pushAlert("warning", "Very large canvas", "Keep dimensions at or below 8000 pixels.");
+    const width = Math.round(Number(custom.width));
+    const height = Math.round(Number(custom.height));
+    if (![width, height].every((n) => n >= MIN_EDGE && n <= MAX_EDGE)) {
+      useUIStore
+        .getState()
+        .pushAlert("warning", "Check the size", `Use ${MIN_EDGE} to ${MAX_EDGE} pixels on each side.`);
       return;
     }
     setSize(width, height);
@@ -80,33 +78,26 @@ function SizeMenu({ onClose }: { onClose: () => void }) {
         <button
           key={preset.id}
           type="button"
-          className={`size-option${activePresetId === preset.id ? " is-active" : ""}`}
+          className={`size-option${active === preset.id ? " is-active" : ""}`}
           onClick={() => {
             setSize(preset.width, preset.height);
             onClose();
           }}
         >
-          <span className="size-option-name">{preset.label}</span>
+          <span>
+            {preset.label}
+            <small>{preset.description}</small>
+          </span>
           <span className="size-option-dims">
             {preset.width} × {preset.height}
           </span>
         </button>
       ))}
       <div className="size-menu-custom">
-        <calcite-input-number
-          ref={widthRef}
-          scale="s"
-          value={customWidth}
-          aria-label="Custom width in pixels"
-        />
+        <calcite-input-number ref={widthRef} scale="s" value={custom.width} number-button-type="none" aria-label="Custom width in pixels" label="Custom width in pixels" />
         <span aria-hidden="true">×</span>
-        <calcite-input-number
-          ref={heightRef}
-          scale="s"
-          value={customHeight}
-          aria-label="Custom height in pixels"
-        />
-        <calcite-button scale="s" appearance="outline-fill" onClick={applyCustom}>
+        <calcite-input-number ref={heightRef} scale="s" value={custom.height} number-button-type="none" aria-label="Custom height in pixels" label="Custom height in pixels" />
+        <calcite-button scale="s" kind="neutral" appearance="outline-fill" onClick={applyCustom}>
           Apply
         </calcite-button>
       </div>
@@ -114,216 +105,132 @@ function SizeMenu({ onClose }: { onClose: () => void }) {
   );
 }
 
-export function TopBar() {
-  const doc = useEditorStore((s) => s.doc);
-  const flags = useHistoryFlags();
-  const exportBusy = useUIStore((s) => s.exportBusy);
-  const exportFormat = useUIStore((s) => s.exportSettings.format);
-  const [sizeOpen, setSizeOpen] = useState(false);
-  const [projectBusy, setProjectBusy] = useState(false);
-  const [pendingProject, setPendingProject] =
-    useState<PreparedProjectExport | null>(null);
+function SaveButton() {
+  const [busy, setBusy] = useState(false);
+  const [pending, setPending] = useState<PreparedProjectExport | null>(null);
+  const dialogRef = useDomEvents([["calciteDialogClose", () => setPending(null)]]);
 
-  const onInput = useCallback((event: Event) => {
-    pauseHistory();
-    const value = (event.target as HTMLInputElement).value;
-    useEditorStore.getState().setTitle(value);
-  }, []);
-
-  const onChange = useCallback((event: Event) => {
-    const value = (event.target as HTMLInputElement).value;
-    useEditorStore.getState().setTitle(value);
-    resumeHistory();
-  }, []);
-
-  const titleRef = useDomEvents([
-    ["calciteInputTextInput", onInput],
-    ["calciteInputTextChange", onChange],
-  ]);
-  const warningDialogRef = useDomEvents([
-    ["calciteDialogClose", () => setPendingProject(null)],
-  ]);
-
-  const saveProject = useCallback(async (): Promise<void> => {
-    if (projectBusy) return;
-    setProjectBusy(true);
+  const download = (project: PreparedProjectExport, acceptWarnings: boolean): void => {
+    downloadPreparedProject(project, { acceptWarnings });
     const ui = useUIStore.getState();
-    const editor = useEditorStore.getState();
-    try {
-      const prepared = await prepareProjectExport({
-        doc: editor.doc,
-        backgroundColor: editor.backgroundColor,
-        layers: editor.layers,
-      });
-      if (prepared.warnings.length > 0) {
-        setPendingProject(prepared);
-        return;
-      }
-      downloadPreparedProject(prepared);
-      ui.pushAlert("success", "Editable project saved", prepared.filename);
-    } catch (error) {
-      ui.pushAlert("danger", "Project save failed", (error as Error).message);
-    } finally {
-      setProjectBusy(false);
-    }
-  }, [projectBusy]);
+    ui.markSaved();
+    ui.pushAlert("success", "Project saved", `Open ${project.filename} later to keep editing.`);
+  };
+  const failed = (error: unknown): void =>
+    useUIStore.getState().pushAlert("danger", "Project save failed", (error as Error).message);
 
-  const confirmLargeProject = (): void => {
-    if (!pendingProject) return;
+  const save = async (): Promise<void> => {
+    if (busy) return;
+    setBusy(true);
     try {
-      downloadPreparedProject(pendingProject, { acceptWarnings: true });
-      useUIStore
-        .getState()
-        .pushAlert("success", "Editable project saved", pendingProject.filename);
+      const { doc, backgroundColor, layers } = useEditorStore.getState();
+      const prepared = await prepareProjectExport({ doc, backgroundColor, layers });
+      if (prepared.warnings.length > 0) setPending(prepared);
+      else download(prepared, false);
     } catch (error) {
-      useUIStore
-        .getState()
-        .pushAlert("danger", "Project save failed", (error as Error).message);
+      failed(error);
     } finally {
-      setPendingProject(null);
+      setBusy(false);
     }
   };
 
   return (
     <>
-      <div className="topbar">
-        <div className="brand">
-          <BrandMark />
-          <span className="brand-name">Thumbnail Maker</span>
-          <span className="brand-scope">for ArcGIS Online</span>
-        </div>
-
-        <calcite-input-text
-          ref={titleRef}
-          className="title-input"
-          placeholder="Untitled thumbnail"
-          aria-label="Thumbnail title used for the export filename"
-          value={doc.title}
-          scale="s"
-          max-length={80}
-        />
-
-        <div className="topbar-actions">
-          <div className="history-cluster" role="group" aria-label="History">
-            <button
-              type="button"
-              className="icon-btn"
-              aria-label="Undo (Ctrl+Z)"
-              title="Undo (Ctrl+Z)"
-              disabled={!flags.canUndo}
-              onClick={() => useEditorStore.temporal.getState().undo()}
-            >
-              <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true">
-                <path
-                  d="M6 3.5 2.5 7 6 10.5M2.5 7H10a3.5 3.5 0 0 1 0 7H7"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.5"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-              </svg>
-            </button>
-            <button
-              type="button"
-              className="icon-btn"
-              aria-label="Redo (Ctrl+Y)"
-              title="Redo (Ctrl+Y)"
-              disabled={!flags.canRedo}
-              onClick={() => useEditorStore.temporal.getState().redo()}
-            >
-              <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true">
-                <path
-                  d="M10 3.5 13.5 7 10 10.5M13.5 7H6a3.5 3.5 0 0 0 0 7h3"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.5"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-              </svg>
-            </button>
-          </div>
-
-          <div className="size-anchor">
-            <button
-              type="button"
-              className="size-chip"
-              aria-haspopup="dialog"
-              aria-expanded={sizeOpen}
-              aria-label={`Canvas size ${doc.width} by ${doc.height} pixels — change`}
-              title="Change canvas size"
-              onClick={() => setSizeOpen((open) => !open)}
-            >
-              {doc.width} × {doc.height}
-            </button>
-            {sizeOpen ? <SizeMenu onClose={() => setSizeOpen(false)} /> : null}
-          </div>
-
-          <calcite-button
-            scale="s"
-            appearance="transparent"
-            icon-start="save"
-            loading={projectBusy}
-            aria-label="Download editable project"
-            title="Download editable project"
-            onClick={() => void saveProject()}
-          >
-            <span className="sr-only">Download editable project</span>
-          </calcite-button>
-
-          <calcite-button
-            scale="s"
-            appearance="outline-fill"
-            icon-start="link"
-            aria-label="Generate a thumbnail from an ArcGIS item or service URL"
-            onClick={() => useUIStore.getState().openGenerate()}
-          >
-            From URL
-          </calcite-button>
-
-          <calcite-button
-            kind="brand"
-            scale="s"
-            icon-start="download"
-            loading={exportBusy}
-            aria-label={`Export ${exportFormat.toUpperCase()} thumbnail`}
-            onClick={() => void performExport()}
-          >
-            Export
-          </calcite-button>
-        </div>
-      </div>
-
-      {pendingProject ? (
-        <calcite-dialog
-          ref={warningDialogRef}
-          open
-          heading="Large editable project"
-          description="Review before downloading"
-          modal
-          width-scale="s"
-        >
-          <calcite-notice kind="warning" open icon-start="exclamation-mark-triangle">
-            <div slot="message">{pendingProject.warnings[0].message}</div>
-          </calcite-notice>
-          <calcite-button
-            slot="footer-start"
-            appearance="transparent"
-            onClick={() => setPendingProject(null)}
-          >
+      <button type="button" className="bar-btn" disabled={busy} onClick={() => void save()}>
+        Save project
+      </button>
+      {pending ? (
+        <calcite-dialog ref={dialogRef} open modal heading="Large project" width-scale="s">
+          <p className="dialog-text">{pending.warnings[0].message}</p>
+          <calcite-button slot="footer-start" kind="neutral" appearance="transparent" onClick={() => setPending(null)}>
             Cancel
           </calcite-button>
           <calcite-button
             slot="footer-end"
-            kind="brand"
-            icon-start="download"
-            onClick={confirmLargeProject}
+            onClick={() => {
+              try {
+                download(pending, true);
+              } catch (error) {
+                failed(error);
+              }
+              setPending(null);
+            }}
           >
-            Download anyway
+            Save anyway
           </calcite-button>
         </calcite-dialog>
       ) : null}
     </>
+  );
+}
+
+export function TopBar() {
+  const doc = useEditorStore((s) => s.doc);
+  const flags = useHistoryFlags();
+  const [sizeOpen, setSizeOpen] = useState(false);
+  const openRef = useRef<HTMLInputElement>(null);
+  const openDialog = useUIStore((s) => s.openDialog);
+
+  return (
+    <div className="topbar">
+      <div className="brand">
+        <BrandMark />
+        <h1>
+          Thumbnail Maker <span>for ArcGIS Online</span>
+        </h1>
+      </div>
+
+      <div className="topbar-group">
+        <IconButton icon="undo" label="Undo" disabled={!flags.canUndo} onClick={() => useEditorStore.temporal.getState().undo()} />
+        <IconButton icon="redo" label="Redo" disabled={!flags.canRedo} onClick={() => useEditorStore.temporal.getState().redo()} />
+        <div className="size-anchor">
+          <button
+            type="button"
+            className="bar-btn"
+            aria-haspopup="dialog"
+            aria-expanded={sizeOpen}
+            aria-label={`Canvas size ${doc.width} by ${doc.height} pixels. Change size`}
+            onClick={() => setSizeOpen((open) => !open)}
+          >
+            {doc.width} × {doc.height}
+          </button>
+          {sizeOpen ? <SizeMenu onClose={() => setSizeOpen(false)} /> : null}
+        </div>
+        <button
+          type="button"
+          className="bar-btn shuffle-btn"
+          title="Try a random layout, theme and artwork. Undo brings the last one back."
+          onClick={() => useEditorStore.getState().shuffle(Date.now(), brandLogo())}
+        >
+          <LineIcon id="shuffle" />
+          Shuffle
+        </button>
+      </div>
+
+      <div className="topbar-group topbar-end">
+        <input
+          ref={openRef}
+          type="file"
+          accept=".json,application/json"
+          hidden
+          aria-label="Open a saved project"
+          onChange={(event) => {
+            const file = event.target.files?.[0];
+            event.target.value = "";
+            if (file) void openFile(file);
+          }}
+        />
+        <button type="button" className="bar-btn" onClick={() => openRef.current?.click()}>
+          Open
+        </button>
+        <SaveButton />
+        <button type="button" className="bar-btn is-outlined" onClick={() => openDialog("series")}>
+          From ArcGIS
+        </button>
+        <button type="button" className="bar-btn is-primary" onClick={() => openDialog("export")}>
+          Export
+        </button>
+      </div>
+    </div>
   );
 }

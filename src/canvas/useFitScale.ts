@@ -1,6 +1,7 @@
 import { useEffect, useState, type RefObject } from "react";
 
-const PADDING = 48;
+/** Leaves room for handles and the zoom control, less on small screens. */
+const paddingFor = (width: number): number => (width < 520 ? 20 : 48);
 const MIN_SCALE = 0.05;
 const MAX_SCALE = 2;
 
@@ -16,8 +17,9 @@ export function useFitScale(
     if (!element) return;
 
     const compute = (): void => {
-      const availableWidth = element.clientWidth - PADDING * 2;
-      const availableHeight = element.clientHeight - PADDING * 2;
+      const padding = paddingFor(element.clientWidth) * 2;
+      const availableWidth = element.clientWidth - padding;
+      const availableHeight = element.clientHeight - padding;
       if (availableWidth <= 0 || availableHeight <= 0) return;
       const next = Math.min(
         availableWidth / docWidth,

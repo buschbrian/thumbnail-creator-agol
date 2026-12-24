@@ -14,7 +14,7 @@ const CRC_TABLE = (() => {
   return table;
 })();
 
-function crc32(bytes: Uint8Array): number {
+export function crc32(bytes: Uint8Array): number {
   let crc = 0xffffffff;
   for (const byte of bytes) {
     crc = CRC_TABLE[(crc ^ byte) & 0xff] ^ (crc >>> 8);
@@ -24,6 +24,14 @@ function crc32(bytes: Uint8Array): number {
 
 function latin1Safe(text: string): string {
   return text.replace(/[^\x20-\x7e\xa0-\xff]/g, "?");
+}
+
+/** PNG tEXt is Latin-1, so encoding it as UTF-8 would garble "·" and accents. */
+function latin1Bytes(text: string): Uint8Array {
+  const safe = latin1Safe(
+    text.replace(/[\u2018\u2019]/g, "'").replace(/[\u201c\u201d]/g, '"').replace(/[\u2013\u2014]/g, "-"),
+  );
+  return Uint8Array.from(safe, (char) => char.charCodeAt(0));
 }
 
 function pngChunk(type: readonly number[], data: Uint8Array): Uint8Array {
@@ -41,8 +49,8 @@ function pngChunk(type: readonly number[], data: Uint8Array): Uint8Array {
 }
 
 function pngTextChunk(keyword: string, value: string): Uint8Array {
-  const keywordBytes = new TextEncoder().encode(latin1Safe(keyword));
-  const valueBytes = new TextEncoder().encode(latin1Safe(value));
+  const keywordBytes = latin1Bytes(keyword);
+  const valueBytes = latin1Bytes(value);
   const data = new Uint8Array(keywordBytes.length + 1 + valueBytes.length);
   data.set(keywordBytes, 0);
   data[keywordBytes.length] = 0;

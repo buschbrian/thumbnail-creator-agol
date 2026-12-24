@@ -1,71 +1,89 @@
-import { useCallback, useState } from "react";
+import { useState } from "react";
+import { useBrandStore } from "../brand/brandStore";
+import { QUICK_PALETTE } from "../constants";
 import { useDomEvents } from "../hooks/useDomEvents";
+import { pauseHistory, resumeHistory, useEditorStore } from "../state/store";
+import { DEFAULT_THEME } from "../templates/design";
+
+const HEX = /^#[0-9a-f]{6}(?:[0-9a-f]{2})?$/i;
+
+function Picker({ label, value, onChange }: ColorSwatchProps) {
+  const ref = useDomEvents([
+    [
+      "calciteColorPickerInput",
+      (event) => {
+        const hex = (event.target as HTMLInputElement).value;
+        if (!HEX.test(hex)) return;
+        pauseHistory();
+        onChange(hex.toLowerCase());
+      },
+    ],
+    ["calciteColorPickerChange", () => resumeHistory()],
+  ]);
+  return (
+    <calcite-color-picker
+      ref={ref}
+      className="swatch-picker"
+      scale="s"
+      value={value}
+      alpha-channel
+      saved-disabled
+      aria-label={label}
+    />
+  );
+}
 
 interface ColorSwatchProps {
   label: string;
   value: string;
-  onLive?: (hex: string) => void;
-  onCommit: (hex: string) => void;
+  onChange: (hex: string) => void;
 }
 
-export function ColorSwatch({
-  label,
-  value,
-  onLive,
-  onCommit,
-}: ColorSwatchProps): React.ReactElement {
+/** Theme and brand colours one click away, with a full picker behind them. */
+export function ColorSwatch({ label, value, onChange }: ColorSwatchProps) {
   const [open, setOpen] = useState(false);
+  const brand = useBrandStore((s) => s.colors);
+  const theme = useEditorStore((s) => s.doc.theme) ?? DEFAULT_THEME;
 
-  const handleEvent = useCallback(
-    (event: Event) => {
-      const hex = (event.target as HTMLInputElement).value;
-      if (event.type === "calciteColorPickerInput") {
-        onLive?.(hex);
-        onCommit(hex);
-      } else {
-        onCommit(hex);
-      }
-    },
-    [onLive, onCommit],
-  );
-
-  const pickerRef = useDomEvents([
-    ["calciteColorPickerInput", handleEvent],
-    ["calciteColorPickerChange", handleEvent],
-  ]);
+  const names = new Map<string, string>();
+  for (const [hex, name] of [
+    [theme.accent, "Accent"],
+    [theme.accent2, "Second accent"],
+    [theme.ground, "Background"],
+    [theme.ink, "Text"],
+    ...brand.map((c) => [c.hex, c.name ?? c.hex] as const),
+    ...QUICK_PALETTE.map((hex) => [hex, hex] as const),
+  ] as const) {
+    const key = hex.toLowerCase();
+    if (!names.has(key)) names.set(key, name);
+  }
 
   return (
     <div className="color-swatch-field">
-      <button
-        type="button"
-        className={`swatch-btn${open ? " is-open" : ""}`}
-        aria-expanded={open}
-        aria-label={`${label}: ${value}`}
-        onClick={() => setOpen((o) => !o)}
-      >
-        <span className="swatch-color" style={{ background: value }} />
-        <span className="swatch-hex">{value.toUpperCase()}</span>
-        <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true">
-          <path
-            d={open ? "M3.5 10 8 5.5l4.5 4.5" : "M3.5 6.5 8 11l4.5-4.5"}
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.6"
-            strokeLinecap="round"
-            strokeLinejoin="round"
+      <div className="palette-row" role="group" aria-label={`${label} quick colors`}>
+        <button
+          type="button"
+          className={`swatch-btn${open ? " is-open" : ""}`}
+          aria-expanded={open}
+          aria-label={`${label}: ${value}. Open color picker`}
+          onClick={() => setOpen((o) => !o)}
+        >
+          <span className="swatch-color" style={{ background: value }} />
+          {value.toUpperCase()}
+        </button>
+        {[...names].slice(0, 12).map(([hex, name]) => (
+          <button
+            key={hex}
+            type="button"
+            className={`palette-dot${value.toLowerCase() === hex ? " is-active" : ""}`}
+            style={{ background: hex }}
+            title={name}
+            aria-label={`Use ${name}`}
+            onClick={() => onChange(hex)}
           />
-        </svg>
-      </button>
-      {open ? (
-        <calcite-color-picker
-          ref={pickerRef}
-          className="swatch-picker"
-          scale="s"
-          value={value}
-          hide-hex-input
-          aria-label={label}
-        />
-      ) : null}
+        ))}
+      </div>
+      {open ? <Picker label={label} value={value} onChange={onChange} /> : null}
     </div>
   );
 }

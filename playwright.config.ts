@@ -4,8 +4,8 @@ const chromeExecutablePath = process.env.CHROME_EXECUTABLE_PATH;
 
 export default defineConfig({
   testDir: "./e2e",
-  timeout: 60_000,
-  fullyParallel: false,
+  timeout: 30_000,
+  fullyParallel: true,
   reporter: [["list"]],
   use: {
     baseURL: "http://localhost:5173/thumbnail-creator-agol/",

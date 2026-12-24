@@ -1,43 +1,36 @@
-import type { DocumentSpec, Layer } from "../state/types";
+import { ART_LABELS } from "../art/artIds";
 import { findIcon } from "../icons/generated/iconData";
+import type { DocumentSpec, Layer } from "../state/types";
 
 const MAX_RECOMMENDED_CHARS = 125;
+
+/** Leaves names like "StoryMap" and "3D scene" alone. */
+function lowerFirst(text: string): string {
+  return /^[A-Z][a-z]+(?:\s|$)/.test(text) ? text[0].toLowerCase() + text.slice(1) : text;
+}
 
 export function generateAltText(doc: DocumentSpec, layers: Layer[]): string {
   const title = doc.title.trim() || "Untitled item";
   const itemType = doc.itemType?.trim();
-
-  const background = layers.find((l) => l.type === "backgroundImage");
-  const textLayers = layers.filter((l) => l.type === "text" && l.visible);
-  const iconLayers = layers.filter((l) => l.type === "icon" && l.visible);
-  const hasLogo = layers.some((l) => l.type === "logo" && l.visible);
-  const shapeCount = layers.filter((l) => l.type === "shape" && l.visible).length;
+  const shown = layers.filter((l) => l.visible);
 
   const parts: string[] = [];
-
-  parts.push(
-    itemType
-      ? `Thumbnail for the ArcGIS Online ${itemType.toLowerCase()} "${title}"`
-      : `Thumbnail for the ArcGIS Online item "${title}"`,
-  );
-
-  const visual: string[] = [];
-  visual.push(background ? "a photo background" : "a flat background");
-  if (textLayers.length > 0) visual.push("title text");
-  if (iconLayers.length > 0) {
-    const labels = new Set<string>();
-    for (const layer of iconLayers) {
-      if (layer.type !== "icon") continue;
-      const def = findIcon(layer.iconId);
-      labels.add(def?.label?.toLowerCase() ?? "symbol");
-      if (labels.size >= 3) break;
-    }
-    visual.push(`${[...labels].join(" and ")} symbol${labels.size > 1 ? "s" : ""}`);
+  const art = shown.find((l) => l.type === "art");
+  if (shown.some((l) => l.type === "backgroundImage" || l.type === "image")) {
+    parts.push("a picture");
+  } else if (art?.type === "art") {
+    parts.push(`${lowerFirst(ART_LABELS[art.artId])} map art`);
   }
-  if (hasLogo) visual.push("an organization logo");
-  if (shapeCount >= 2 && textLayers.length === 0) visual.push("graphic panels");
+  const icon = shown.find((l) => l.type === "icon" && l.role !== "badge");
+  if (icon?.type === "icon") {
+    parts.push(`a ${findIcon(icon.iconId)?.label?.toLowerCase() ?? "small"} icon`);
+  }
+  if (shown.some((l) => l.type === "logo")) parts.push("an organization logo");
 
-  return `${parts[0]} with ${visual.join(", ")}.`;
+  const subject = `Thumbnail for the ArcGIS Online ${itemType ? lowerFirst(itemType) : "item"} "${title}"`;
+  if (parts.length === 0) return `${subject}.`;
+  const last = parts.pop() as string;
+  return `${subject} with ${parts.length > 0 ? `${parts.join(", ")} and ` : ""}${last}.`;
 }
 
 export function resolveAltText(doc: DocumentSpec, layers: Layer[]): string {
@@ -51,13 +44,13 @@ export function altTextHealth(text: string): {
 } {
   const length = text.trim().length;
   if (length === 0) {
-    return { level: "empty", hint: "Alt text is required for accessibility." };
+    return { level: "empty", hint: "Screen readers need alt text." };
   }
   if (length > MAX_RECOMMENDED_CHARS) {
     return {
       level: "long",
-      hint: `${length} characters — consider trimming to ~${MAX_RECOMMENDED_CHARS} for screen readers.`,
+      hint: `${length} characters. Aim for about ${MAX_RECOMMENDED_CHARS}.`,
     };
   }
-  return { level: "good", hint: `${length} characters — good length.` };
+  return { level: "good", hint: `${length} characters, a good length.` };
 }

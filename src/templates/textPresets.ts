@@ -1,4 +1,5 @@
-import { COLORS } from "../constants";
+import { DEFAULT_FONT_ID } from "../constants";
+import type { Theme } from "../theme/themes";
 import type { DocumentSpec, LayerDraft, TextLayer } from "../state/types";
 
 export type TextPresetKind = "heading" | "subtitle" | "body" | "impact" | "label";
@@ -19,7 +20,7 @@ export const TEXT_PRESETS: ReadonlyArray<{
     kind: "subtitle",
     label: "Subtitle",
     description: "Supporting line under a heading",
-    previewStyle: { fontSize: "0.82rem", color: "var(--am-ash)" },
+    previewStyle: { fontSize: "0.82rem", opacity: 0.8 },
   },
   {
     kind: "body",
@@ -32,9 +33,10 @@ export const TEXT_PRESETS: ReadonlyArray<{
     label: "Impact",
     description: "Oversized poster statement",
     previewStyle: {
-      fontSize: "1.3rem",
-      fontWeight: 800,
-      letterSpacing: "-0.03em",
+      fontFamily: '"Big Shoulders Display Variable"',
+      fontSize: "1.7rem",
+      fontWeight: 900,
+      textTransform: "uppercase",
       lineHeight: 1,
     },
   },
@@ -45,20 +47,24 @@ export const TEXT_PRESETS: ReadonlyArray<{
     previewStyle: {
       fontSize: "0.66rem",
       fontWeight: 700,
-      letterSpacing: "0.18em",
+      letterSpacing: "0.12em",
       textTransform: "uppercase",
     },
   },
 ];
 
-export function buildTextPreset(kind: TextPresetKind, doc: DocumentSpec): LayerDraft {
+export function buildTextPreset(
+  kind: TextPresetKind,
+  doc: DocumentSpec,
+  theme: Theme,
+): LayerDraft {
   const base = {
     type: "text",
     x: Math.round(doc.width * 0.07),
     y: Math.round(doc.height * 0.1),
     opacity: 1,
     visible: true,
-    fontId: "avenir",
+    fontId: DEFAULT_FONT_ID,
     italic: false,
     align: "left",
     width: Math.round(doc.width * 0.8),
@@ -71,10 +77,10 @@ export function buildTextPreset(kind: TextPresetKind, doc: DocumentSpec): LayerD
       return {
         ...base,
         name: "Heading",
-        text: doc.title || "Your heading",
+        text: "Your heading",
         fontSize: Math.max(20, Math.round(doc.height * 0.12)),
         fontWeight: 700,
-        color: COLORS.white,
+        color: theme.ink,
         y: Math.round(doc.height * 0.08),
       } as LayerDraft;
     case "subtitle":
@@ -84,7 +90,7 @@ export function buildTextPreset(kind: TextPresetKind, doc: DocumentSpec): LayerD
         text: "A short supporting line",
         fontSize: Math.max(13, Math.round(doc.height * 0.06)),
         fontWeight: 400,
-        color: COLORS.white,
+        color: theme.ink,
         y: Math.round(doc.height * 0.26),
       } as LayerDraft;
     case "body":
@@ -95,19 +101,20 @@ export function buildTextPreset(kind: TextPresetKind, doc: DocumentSpec): LayerD
         fontSize: Math.max(11, Math.round(doc.height * 0.042)),
         fontWeight: 400,
         lineHeight: 1.35,
-        color: COLORS.white,
+        color: theme.ink,
         y: Math.round(doc.height * 0.4),
       } as LayerDraft;
     case "impact":
       return {
         ...base,
         name: "Impact",
-        text: "BIG\nSTATEMENT",
+        text: "Big\nstatement",
+        fontId: "big-shoulders",
+        uppercase: true,
         fontSize: Math.max(34, Math.round(doc.height * 0.24)),
-        fontWeight: 700,
-        lineHeight: 0.95,
-        letterSpacing: -Math.round(doc.height * 0.006),
-        color: COLORS.white,
+        fontWeight: 900,
+        lineHeight: 0.9,
+        color: theme.ink,
         width: Math.round(doc.width * 0.86),
         y: Math.round(doc.height * 0.14),
       } as LayerDraft;
@@ -115,11 +122,12 @@ export function buildTextPreset(kind: TextPresetKind, doc: DocumentSpec): LayerD
       return {
         ...base,
         name: "Label",
-        text: "NEW · 2026",
+        text: "New",
         fontSize: Math.max(11, Math.round(doc.height * 0.038)),
         fontWeight: 700,
-        letterSpacing: Math.max(2, Math.round(doc.height * 0.02)),
-        color: COLORS.accent,
+        letterSpacing: Math.max(1, Math.round(doc.height * 0.006)),
+        uppercase: true,
+        color: theme.accent,
         y: Math.round(doc.height * 0.09),
       } as LayerDraft;
   }

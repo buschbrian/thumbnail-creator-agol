@@ -82,3 +82,20 @@ describe("parseAgolInput", () => {
     expect(parseAgolInput("https://services.arcgis.com/x/rest/services/A/NotAType")).toBeNull();
   });
 });
+
+describe("app links", () => {
+  const id = "0123456789abcdef0123456789abcdef";
+  it.each([
+    `https://storymaps.arcgis.com/stories/${id}`,
+    `https://millcreek.maps.arcgis.com/apps/dashboards/${id}`,
+    `https://experience.arcgis.com/experience/${id}/page/Home`,
+    `https://www.arcgis.com/apps/instant/sidebar/index.html?appid=${id}`,
+  ])("finds the item in %s", (url) => {
+    expect(parseAgolInput(url)).toMatchObject({ kind: "item", id });
+  });
+
+  it("ignores the same path on other sites", () => {
+    expect(parseAgolInput(`https://example.com/stories/${id}`)).toBeNull();
+    expect(parseAgolInput(`https://notarcgis.com/stories/${id}`)).toBeNull();
+  });
+});

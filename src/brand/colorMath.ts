@@ -33,3 +33,50 @@ export function relativeLuminance(hex: string): number {
     0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2]
   );
 }
+
+export function mix(a: string, b: string, t: number): string {
+  const ca = hexToRgb(a);
+  const cb = hexToRgb(b);
+  return rgbToHex(
+    ca[0] + (cb[0] - ca[0]) * t,
+    ca[1] + (cb[1] - ca[1]) * t,
+    ca[2] + (cb[2] - ca[2]) * t,
+  );
+}
+
+/** Adds an alpha channel to a six-digit hex colour. */
+export function alpha(hex: string, opacity: number): string {
+  const byte = Math.round(Math.min(1, Math.max(0, opacity)) * 255);
+  return `${hex.slice(0, 7)}${byte.toString(16).padStart(2, "0")}`;
+}
+
+export function contrastFromLuminance(a: number, b: number): number {
+  return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+}
+
+export function contrastRatio(a: string, b: string): number {
+  return contrastFromLuminance(relativeLuminance(a), relativeLuminance(b));
+}
+
+/** Moves a colour toward black or white until it reaches the ratio. */
+export function ensureContrast(
+  color: string,
+  against: string,
+  ratio: number,
+): string {
+  if (contrastRatio(color, against) >= ratio) return color;
+  const target =
+    contrastRatio("#ffffff", against) >= contrastRatio("#000000", against)
+      ? "#ffffff"
+      : "#000000";
+  for (let t = 0.05; t < 1; t += 0.05) {
+    const next = mix(color, target, t);
+    if (contrastRatio(next, against) >= ratio) return next;
+  }
+  return target;
+}
+
+export function saturation(hex: string): number {
+  const [r, g, b] = hexToRgb(hex);
+  return Math.max(r, g, b) - Math.min(r, g, b);
+}
