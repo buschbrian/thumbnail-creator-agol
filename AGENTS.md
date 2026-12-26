@@ -29,6 +29,8 @@ Vite because the tool is 100% client-side.
   Do not download Playwright browsers.
 
 After changes: run lint, typecheck, test, and build. Keep all four green.
+Pull requests run these and the browser tests through
+`.github/workflows/checks.yml`.
 
 ## Architecture rules
 
