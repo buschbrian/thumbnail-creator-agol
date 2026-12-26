@@ -83,6 +83,106 @@ test("a layer can be dragged, typed into and undone one step at a time", async (
   await expect(page.getByRole("textbox", { name: "Title", exact: true })).toHaveValue("My thumbnail");
 });
 
+test("typing into a full title keeps the end of it", async ({ page }) => {
+  const full = `${"A".repeat(76)}TAIL`;
+  const replaced = `${"A".repeat(40)}X${"A".repeat(35)}TAIL`;
+  const title = page.getByRole("textbox", { name: "Title", exact: true });
+  await field(page, "Title", full);
+  await page.locator(".layer-name", { hasText: "TAIL" }).click();
+  const inspector = page.getByRole("textbox", { name: "Text", exact: true });
+
+  const at = await pointOnCanvas(page, 100, 305);
+  const inline = page.locator(".inline-editor");
+  for (const [name, box] of [["panel", title], ["inspector", inspector], ["canvas", inline]] as const) {
+    if (name === "canvas") await page.mouse.dblclick(at.x, at.y);
+    await box.focus();
+    const select = (start: number, end: number) =>
+      box.evaluate((el, range) => (el as HTMLTextAreaElement).setSelectionRange(range[0], range[1]), [start, end]);
+    await select(40, 40);
+    await page.keyboard.type("X");
+    await expect(box, name).toHaveValue(full);
+    await expect(title, name).toHaveValue(full);
+    await select(40, 41);
+    await page.keyboard.type("X");
+    await expect(title, name).toHaveValue(replaced);
+    await box.press("Tab");
+    await button(page, "Undo").click();
+    await expect(title, name).toHaveValue(full);
+    if (name === "panel") await page.locator(".layer-name", { hasText: "TAIL" }).click();
+  }
+});
+
+test("a panel field longer than its limit can be edited but not lengthened", async ({ page }) => {
+  const textOf = (length: number) => `${"b".repeat(length - 4)}TAIL`;
+  await page.getByLabel("Open a saved project").setInputFiles({
+    name: "long.thumbnail.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(
+      JSON.stringify({
+        format: "thumbnail-maker-design",
+        version: 2,
+        doc: { width: 600, height: 400, title: "Long", subtitle: textOf(200), kicker: textOf(80) },
+        backgroundColor: "#000000",
+        layers: [],
+      }),
+    ),
+  });
+  const cdp = await page.context().newCDPSession(page);
+  for (const [name, length] of [["Subtitle", 200], ["Label", 80]] as const) {
+    const full = textOf(length);
+    const box = page.getByRole("textbox", { name, exact: true }).first();
+    const select = (start: number, end: number) =>
+      box.evaluate((el, range) => (el as HTMLInputElement).setSelectionRange(range[0], range[1]), [start, end]);
+    await expect(box).toHaveValue(full);
+    await box.focus();
+    await select(10, 11);
+    await cdp.send("Input.imeSetComposition", { text: "に", selectionStart: 1, selectionEnd: 1 });
+    await cdp.send("Input.insertText", { text: "に" });
+    await expect(box, name).toHaveValue(`${full.slice(0, 10)}に${full.slice(11)}`);
+    await select(10, 11);
+    await page.keyboard.type("XY");
+    await expect(box, name).toHaveValue(`${full.slice(0, 10)}X${full.slice(11)}`);
+    await page.keyboard.press("Backspace");
+    const shorter = `${full.slice(0, 10)}${full.slice(11)}`;
+    await expect(box, name).toHaveValue(shorter);
+    await page.keyboard.type("Z");
+    await expect(box, name).toHaveValue(shorter);
+    await box.press("Tab");
+    await button(page, "Undo").click();
+    await expect(box, name).toHaveValue(full);
+  }
+});
+
+test.describe("touch", () => {
+  test.use({ hasTouch: true });
+
+  for (const focused of [true, false]) {
+    test(`canvas typing is one undo step with the Title field ${focused ? "focused" : "unfocused"}`, async ({ page }) => {
+      const title = page.getByRole("textbox", { name: "Title", exact: true });
+      const at = await pointOnCanvas(page, 100, 305);
+      // A tap on the canvas leaves focus where it was, unlike a mouse click.
+      if (focused) {
+        await title.focus();
+        await expect(title).toBeFocused();
+      }
+      await page.touchscreen.tap(at.x, at.y);
+      await page.touchscreen.tap(at.x, at.y);
+      const editor = page.locator(".inline-editor");
+      await expect(editor).toBeFocused();
+      await page.keyboard.type("abc");
+      await page.keyboard.press("Escape");
+      await expect(editor).toHaveCount(0);
+      await expect(title).toHaveValue("abc");
+      await button(page, "Undo").click();
+      await expect(title).toHaveValue("My thumbnail");
+      await expect(button(page, "Undo")).toBeDisabled();
+      await button(page, "Redo").click();
+      await expect(title).toHaveValue("abc");
+      await expect(button(page, "Redo")).toBeDisabled();
+    });
+  }
+});
+
 test("dragging a handle resizes the layer without stretching it", async ({ page }) => {
   await page.locator(".layer-name", { hasText: "My thumbnail" }).click();
   const read = async (name: string) =>

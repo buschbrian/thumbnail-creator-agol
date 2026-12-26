@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import { useDomEvents } from "../hooks/useDomEvents";
 import { ColorSwatch } from "./ColorSwatch";
 import { pauseHistory, resumeHistory } from "../state/store";
+import { limitEdit } from "../ui/limitText";
 
 type ValueTarget = { value: string; checked: boolean };
 const valueOf = (event: Event): string => (event.target as unknown as ValueTarget).value;
@@ -47,17 +48,43 @@ export function TextField({
   onChange: (value: string) => void;
 }) {
   useEditGuard();
-  const live = (event: Event): void => {
+  // The text an input method started from, while it is composing.
+  const composing = useRef<string | null>(null);
+  const live = (event: Event, before = value): void => {
+    const host = event.currentTarget as HTMLInputElement;
+    const limit = maxLength ?? Infinity;
+    const over = host.value.length > limit;
+    // Changing the text or its limit while an input method is composing would cancel it.
+    if (composing.current !== null && (over || composing.current.length > limit)) return;
+    const box = host.shadowRoot?.querySelector<HTMLInputElement>("input, textarea");
+    const text = over && box ? limitEdit(box, before, limit) : host.value;
+    if (text !== host.value) host.value = text;
+    if (text === value) return;
     pauseHistory();
-    onChange(valueOf(event));
+    onChange(text);
   };
+  const shared = [
+    ["compositionstart", () => void (composing.current = value)],
+    [
+      "compositionend",
+      (event: Event) => {
+        const before = composing.current ?? value;
+        composing.current = null;
+        live(event, before);
+      },
+    ],
+    // Calcite sends no change event when the last keystroke was turned away.
+    ["focusout", () => resumeHistory()],
+  ] as const;
   const inputRef = useDomEvents([
     ["calciteInputTextInput", live],
     ["calciteInputTextChange", () => resumeHistory()],
+    ...shared,
   ]);
   const areaRef = useDomEvents([
     ["calciteTextAreaInput", live],
     ["calciteTextAreaChange", () => resumeHistory()],
+    ...shared,
   ]);
   return (
     <Field label={label}>
@@ -78,7 +105,8 @@ export function TextField({
           scale="s"
           value={value}
           placeholder={placeholder}
-          max-length={maxLength}
+          // Below the current length, the browser would drop every replacement.
+          max-length={maxLength && Math.max(maxLength, value.length)}
           aria-label={label}
           label={label}
         />
