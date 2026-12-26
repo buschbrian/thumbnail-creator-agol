@@ -5,6 +5,7 @@ import { fittedFontSize } from "../render/textFit";
 import { useEditorStore, type AlignEdge } from "../state/store";
 import type { IconLayer, Layer, ShapeLayer, TextLayer } from "../state/types";
 import { IconButton, type LineIconId } from "../ui/lines";
+import { textLimitOf } from "../ui/limitText";
 import { useUIStore } from "../ui/uiStore";
 import {
   ColorField,
@@ -62,7 +63,13 @@ function TextControls({ layer, patch }: { layer: TextLayer; patch: Patch }) {
   const shrunk = fits && fittedFontSize(layer, true) < layer.fontSize - 0.5;
   return (
     <>
-      <TextField label="Text" multiline value={layer.text} onChange={(text) => patch({ text })} />
+      <TextField
+        label="Text"
+        multiline
+        value={layer.text}
+        maxLength={textLimitOf(layer)}
+        onChange={(text) => patch({ text })}
+      />
       <SelectField
         label="Font"
         value={layer.fontId}
